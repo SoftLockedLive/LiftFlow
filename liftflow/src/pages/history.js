@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/router";
-import ConfirmDialog from "../components/ConfirmDialog";
+import ConfirmDialog, { useDialogFocus } from "../components/ConfirmDialog";
 import {
   deleteLiftFromWorkout,
   deleteWorkout,
@@ -17,18 +17,18 @@ import {
   normalizeExerciseName,
 } from "../lib/workoutAnalytics";
 import { colors, radii, type } from "../lib/theme";
-import { displayNumber, formatVolume, formatWeight, fromDisplay, unitLabel, useUnits } from "../lib/units";
+import { formatVolume, formatWeight, fromInputValue, unitLabel, useUnits } from "../lib/units";
 
 export default function History() {
   const router = useRouter();
   const [workouts, setWorkouts] = useState([]);
   const [search, setSearch] = useState("");
-  const [openSessions, setOpenSessions] = useState({});
-  const [openLifts, setOpenLifts] = useState({});
+  const [openSession, setOpenSession] = useState("");
   const [editingLift, setEditingLift] = useState(null);
   const [confirmDelete, setConfirmDelete] = useState(null);
   const [confirmDeleteSession, setConfirmDeleteSession] = useState(null);
   const units = useUnits();
+  const editDialog = useDialogFocus(Boolean(editingLift), () => setEditingLift(null));
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -59,59 +59,74 @@ export default function History() {
     setWorkouts(deleteLiftFromWorkout(sessionId, liftIndex));
   }
 
+  // One workout open at a time keeps the list short on a phone.
   function toggleSession(sessionId) {
-    setOpenSessions((prev) => ({ ...prev, [sessionId]: !prev[sessionId] }));
-  }
-
-  function toggleLift(liftId) {
-    setOpenLifts((prev) => ({ ...prev, [liftId]: !prev[liftId] }));
+    setOpenSession((current) => (current === sessionId ? "" : sessionId));
   }
 
   function startEditLift(sessionId, liftIndex, lift) {
-    const originalSets = getLiftSets(lift);
     setEditingLift({
       sessionId,
       liftIndex,
       exercise: getBaseExercise(lift),
-      setsText: originalSets.map((set) => formatEditableSet(set, units)).join(", "),
-      originalSets,
+      rows: getLiftSets(lift).map((set) => toEditRow(set, units)),
       units,
       error: "",
     });
   }
 
+  function updateEditRow(rowIndex, patch) {
+    setEditingLift((current) => ({
+      ...current,
+      error: "",
+      rows: current.rows.map((row, index) => (index === rowIndex ? { ...row, ...patch } : row)),
+    }));
+  }
+
+  function addEditRow() {
+    setEditingLift((current) => {
+      const last = current.rows[current.rows.length - 1];
+      const row = last
+        ? { weight: last.weight, reps: last.reps, duration: last.duration, timed: last.timed, original: null }
+        : { weight: "", reps: "", duration: "", timed: false, original: null };
+      return { ...current, error: "", rows: [...current.rows, row] };
+    });
+  }
+
+  function removeEditRow(rowIndex) {
+    setEditingLift((current) => ({
+      ...current,
+      error: "",
+      rows: current.rows.filter((_, index) => index !== rowIndex),
+    }));
+  }
+
   function saveEditedLift() {
     if (!editingLift) return;
-    const parts = editingLift.setsText
-      .split(",")
-      .map((part) => part.trim())
-      .filter(Boolean);
-    // Weights are typed in the display unit and stored in lb. A set whose text was
-    // left as shown keeps its stored value exactly, so opening and saving loses nothing.
-    const editUnits = editingLift.units;
-    const sets = parts.map((part, index) => {
-      const original = editingLift.originalSets[index];
-      if (original && part === formatEditableSet(original, editUnits)) return original;
-      const parsed = parseEditableSet(part);
-      if (!parsed) return null;
-      // Only the reps or time changed: keep the stored lb weight rather than re-deriving it
-      // from the rounded kg text (83.91 kg would save back as 184.99 lb, not 185).
-      const sameWeight = original && parsed.weight === displayNumber(original.weight, editUnits);
-      return { ...parsed, weight: sameWeight ? Number(original.weight) : fromDisplay(parsed.weight, editUnits) };
-    });
-    if (sets.some((set) => !set)) {
-      setEditingLift({
-        ...editingLift,
-        error: `Use weight x reps (e.g. ${editExample(editUnits)}) or a time (e.g. 60s), separated by commas.`,
-      });
-      return;
-    }
-
     const exercise = normalizeExerciseName(editingLift.exercise);
     if (!exercise) {
       setEditingLift({ ...editingLift, error: "Enter an exercise name." });
       return;
     }
+
+    const rows = editingLift.rows.filter((row) => row.weight.trim() || row.reps.trim() || row.duration.trim());
+    if (rows.length === 0) {
+      setEditingLift({ ...editingLift, error: "Add at least one set, or delete this lift." });
+      return;
+    }
+    const sets = rows.map((row) => fromEditRow(row, editingLift.units));
+    const badIndex = sets.findIndex((set) => !set);
+    if (badIndex >= 0) {
+      const row = rows[badIndex];
+      setEditingLift({
+        ...editingLift,
+        error: row.timed
+          ? `Set ${badIndex + 1}: enter a time like 60s or 1:30.`
+          : `Set ${badIndex + 1}: enter reps (and a weight, or leave it blank for bodyweight).`,
+      });
+      return;
+    }
+
     setWorkouts(
       updateLiftInWorkout(editingLift.sessionId, editingLift.liftIndex, {
         exercise,
@@ -120,6 +135,12 @@ export default function History() {
         sets,
       }),
     );
+    setEditingLift(null);
+  }
+
+  function deleteEditingLift() {
+    if (!editingLift) return;
+    setConfirmDelete({ sessionId: editingLift.sessionId, liftIndex: editingLift.liftIndex });
     setEditingLift(null);
   }
 
@@ -175,7 +196,7 @@ export default function History() {
         ) : (
           <div style={sessionList}>
             {filteredSessions.map((session, sessionIndex) => {
-              const sessionOpen = Boolean(openSessions[session.id]);
+              const sessionOpen = openSession === session.id;
 
               return (
                 <article key={session.id} style={{ ...sessionItem, ...(sessionIndex === 0 ? { borderTop: 0 } : {}) }}>
@@ -199,68 +220,27 @@ export default function History() {
 
                   {sessionOpen && (
                     <div style={sessionDetails}>
-                      {session.lifts.map(({ lift, index }) => {
-                        const liftId = `${session.id}-${index}`;
-                        const liftOpen = Boolean(openLifts[liftId]);
-                        const sets = getLiftSets(lift);
-
-                        return (
-                          <div key={liftId} style={liftRow}>
-                            <button
-                              type="button"
-                              onClick={() => toggleLift(liftId)}
-                              style={liftSummary}
-                              aria-expanded={liftOpen}
-                            >
-                              <div style={{ minWidth: 0 }}>
-                                <strong style={liftName}>{getBaseExercise(lift)}</strong>
-                                <p style={metaLine}>
-                                  {lift.variation ? `${lift.variation} · ` : ""}
-                                  {sets.length} set{sets.length === 1 ? "" : "s"}
-                                </p>
-                              </div>
-                              <span style={summaryRight}>
-                                <span style={liftVolume}>{formatVolume(calculateLiftVolume(lift), units)}</span>
-                                <Chevron open={liftOpen} />
-                              </span>
-                            </button>
-
-                            {liftOpen && (
-                              <div style={setDetails}>
-                                <ol style={setList}>
-                                  {sets.length > 0 ? (
-                                    sets.map((set, setIndex) => (
-                                      <li key={setIndex} style={setLine}>
-                                        <span style={setNumber}>{setIndex + 1}</span>
-                                        {formatLoggedSet(set, units)}
-                                      </li>
-                                    ))
-                                  ) : (
-                                    <li style={setLine}>No sets logged</li>
-                                  )}
-                                </ol>
-                                <div style={liftActions}>
-                                  <button
-                                    type="button"
-                                    onClick={() => startEditLift(session.id, index, lift)}
-                                    style={smallBtn}
-                                  >
-                                    Edit
-                                  </button>
-                                  <button
-                                    type="button"
-                                    className="danger"
-                                    onClick={() => setConfirmDelete({ sessionId: session.id, liftIndex: index })}
-                                    style={smallBtn}
-                                  >
-                                    Delete
-                                  </button>
-                                </div>
-                              </div>
-                            )}
+                      {session.lifts.map(({ lift, index }) => (
+                        <button
+                          key={`${session.id}-${index}`}
+                          type="button"
+                          onClick={() => startEditLift(session.id, index, lift)}
+                          style={liftRow}
+                          aria-label={`Edit ${getBaseExercise(lift)}`}
+                        >
+                          <div style={{ minWidth: 0 }}>
+                            <strong style={liftName}>{getBaseExercise(lift)}</strong>
+                            <p style={setSummary}>
+                              {lift.variation ? `${lift.variation} · ` : ""}
+                              {summarizeSets(getLiftSets(lift), units) || "No sets logged"}
+                            </p>
                           </div>
-                        );
-                      })}
+                          <span style={summaryRight}>
+                            <span style={liftVolume}>{formatVolume(calculateLiftVolume(lift), units)}</span>
+                            <PencilIcon />
+                          </span>
+                        </button>
+                      ))}
                       <div style={sessionActions}>
                         <button
                           type="button"
@@ -288,6 +268,7 @@ export default function History() {
             role="dialog"
             aria-modal="true"
             aria-labelledby="edit-lift-title"
+            {...editDialog}
           >
             <div style={modalHeader}>
               <h2 id="edit-lift-title" style={type.sectionTitle}>
@@ -311,30 +292,75 @@ export default function History() {
                   onChange={(event) => setEditingLift({ ...editingLift, exercise: event.target.value, error: "" })}
                 />
               </label>
-              <label style={field}>
-                <span style={fieldLabel}>Sets ({unitLabel(editingLift.units)})</span>
-                <input
-                  value={editingLift.setsText}
-                  placeholder={editingLift.units === "kg" ? "100x5, 100x4, 90x8" : "225x5, 225x4, 205x8"}
-                  onChange={(event) => setEditingLift({ ...editingLift, setsText: event.target.value, error: "" })}
-                  aria-invalid={Boolean(editingLift.error)}
-                />
-                {editingLift.error ? (
-                  <span style={fieldError} role="alert">
-                    {editingLift.error}
-                  </span>
-                ) : (
-                  <span style={fieldHint}>
-                    Weight x reps ({editExample(editingLift.units)}) or a time (60s), separated by commas.
-                  </span>
-                )}
-              </label>
+
+              <div style={field}>
+                <div style={setGridHeader}>
+                  <span>Set</span>
+                  <span>Weight ({unitLabel(editingLift.units)})</span>
+                  <span>Reps / time</span>
+                  <span />
+                </div>
+                {editingLift.rows.map((row, rowIndex) => (
+                  <div key={rowIndex} style={setGridRow}>
+                    <span style={setNumber}>{rowIndex + 1}</span>
+                    <input
+                      inputMode="decimal"
+                      placeholder="BW"
+                      aria-label={`Set ${rowIndex + 1} weight`}
+                      value={row.weight}
+                      onChange={(event) => updateEditRow(rowIndex, { weight: event.target.value })}
+                      style={setInput}
+                    />
+                    {row.timed ? (
+                      <input
+                        placeholder="60s"
+                        aria-label={`Set ${rowIndex + 1} time`}
+                        value={row.duration}
+                        onChange={(event) => updateEditRow(rowIndex, { duration: event.target.value })}
+                        style={setInput}
+                      />
+                    ) : (
+                      <input
+                        inputMode="numeric"
+                        placeholder="reps"
+                        aria-label={`Set ${rowIndex + 1} reps`}
+                        value={row.reps}
+                        onChange={(event) => updateEditRow(rowIndex, { reps: event.target.value })}
+                        style={setInput}
+                      />
+                    )}
+                    <button
+                      type="button"
+                      className="ghost"
+                      onClick={() => removeEditRow(rowIndex)}
+                      style={removeSetBtn}
+                      aria-label={`Remove set ${rowIndex + 1}`}
+                    >
+                      ✕
+                    </button>
+                  </div>
+                ))}
+                <button type="button" onClick={addEditRow} style={addSetBtn}>
+                  + Add set
+                </button>
+              </div>
+
+              {editingLift.error && (
+                <span style={fieldError} role="alert">
+                  {editingLift.error}
+                </span>
+              )}
+            </div>
+            <div style={modalFooter}>
+              <button type="button" className="danger" onClick={deleteEditingLift} style={smallBtn}>
+                Delete lift
+              </button>
               <div style={editActions}>
-                <button type="button" onClick={() => setEditingLift(null)}>
+                <button type="button" className="ghost" onClick={() => setEditingLift(null)}>
                   Cancel
                 </button>
                 <button type="button" className="primary" onClick={saveEditedLift}>
-                  Save lift
+                  Save
                 </button>
               </div>
             </div>
@@ -402,40 +428,86 @@ function Chevron({ open }) {
   );
 }
 
-function editExample(units) {
-  return units === "kg" ? "80x5" : "185x5";
+function PencilIcon() {
+  return (
+    <svg
+      width="16"
+      height="16"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      style={{ color: colors.mutedStrong, flex: "0 0 auto" }}
+    >
+      <path d="M12 20h9" />
+      <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
+    </svg>
+  );
 }
 
-// Weight shown in `units` (stored lb), to 0.01.
-function formatEditableSet(set, units) {
+// "4 × 8 @ 185 lb · 6 @ 175 lb": runs of identical sets collapse into one entry.
+function summarizeSets(sets, units) {
+  const groups = [];
+  sets.forEach((set) => {
+    const weight = Number(set.weight || 0);
+    const duration = String(set.duration || "").trim();
+    const work = duration ? formatDuration(duration) : String(Number(set.reps || 0));
+    const key = `${weight}|${work}`;
+    const last = groups[groups.length - 1];
+    if (last && last.key === key) last.count += 1;
+    else groups.push({ key, weight, work, count: 1 });
+  });
+  return groups
+    .map(({ weight, work, count }) => {
+      const load = weight > 0 ? ` @ ${formatWeight(weight, units)}` : "";
+      return `${count > 1 ? `${count} × ` : ""}${work}${load}`;
+    })
+    .join(" · ");
+}
+
+function formatDuration(duration) {
+  return /^\d+(\.\d+)?$/.test(duration) ? `${duration}s` : duration;
+}
+
+// Weights are typed in the display unit and stored in lb. A row whose weight text is
+// unchanged keeps the stored value exactly (83.91 kg must not save back as 184.99 lb).
+function toEditRow(set, units) {
   const weight = Number(set.weight || 0);
-  const shown = formatWeight(weight, units, { unit: false });
   const duration = String(set.duration || "").trim();
-  if (duration) {
-    const time = /^\d+(\.\d+)?$/.test(duration) ? `${duration}s` : duration;
-    return weight > 0 ? `${shown}x${time}` : time;
-  }
-  return `${shown}x${Number(set.reps || 0)}`;
+  return {
+    weight: weight > 0 ? formatWeight(weight, units, { unit: false }) : "",
+    reps: duration ? "" : String(Number(set.reps || 0) || ""),
+    duration: duration ? formatDuration(duration) : "",
+    timed: Boolean(duration),
+    original: set,
+    shownWeight: weight > 0 ? formatWeight(weight, units, { unit: false }) : "",
+  };
 }
 
-// "185x5" -> weight/reps, "60s" or "25x60s" -> timed set. Returns null for anything else.
-function parseEditableSet(text) {
-  const [first, second, extra] = text.toLowerCase().replace(/\s+/g, "").split("x");
-  if (extra !== undefined) return null;
-  const isNumber = (value) => /^\d+(\.\d+)?$/.test(value || "");
-  const asDuration = (value) => {
-    const match = /^(\d+(?:\.\d+)?)s(?:ec)?$/.exec(value || "") || /^(\d+:\d{2})$/.exec(value || "");
-    return match ? match[1] : null;
-  };
-
-  if (second === undefined) {
-    const duration = asDuration(first);
-    return duration ? { weight: 0, reps: 0, duration } : null;
+function fromEditRow(row, units) {
+  const weightText = row.weight.trim();
+  let weight = 0;
+  if (row.original && weightText === row.shownWeight) weight = Number(row.original.weight || 0);
+  else if (weightText) {
+    weight = fromInputValue(weightText, units);
+    if (weight === "" || !(weight >= 0)) return null;
   }
-  if (!isNumber(first)) return null;
-  if (isNumber(second)) return { weight: Number(first), reps: Number(second) };
-  const duration = asDuration(second);
-  return duration ? { weight: Number(first), reps: 0, duration } : null;
+
+  const base = { ...(row.original || {}), weight };
+  if (row.timed) {
+    const match =
+      /^(\d+(?:\.\d+)?)\s*s(?:ec)?$/i.exec(row.duration.trim()) ||
+      /^(\d+(?:\.\d+)?|\d+:\d{2})$/.exec(row.duration.trim());
+    if (!match) return null;
+    return { ...base, reps: 0, duration: match[1] };
+  }
+  const reps = Number(row.reps.trim());
+  if (!Number.isInteger(reps) || reps <= 0) return null;
+  delete base.duration;
+  return { ...base, reps };
 }
 
 function normalizeSessions(workouts) {
@@ -471,15 +543,6 @@ function filterSessions(sessions, search) {
       ),
     }))
     .filter((session) => session.lifts.length > 0);
-}
-
-function formatLoggedSet(set, units) {
-  const rawDuration = String(set?.duration || "").trim();
-  // Bare numbers are seconds; "45" alone would read like a rep count.
-  const duration = /^\d+(\.\d+)?$/.test(rawDuration) ? `${rawDuration}s` : rawDuration;
-  const weight = Number(set?.weight || 0);
-  if (duration) return weight > 0 ? `${duration} × ${formatWeight(weight, units)}` : duration;
-  return `${set?.reps || "--"} reps × ${weight > 0 ? formatWeight(weight, units) : `-- ${unitLabel(units)}`}`;
 }
 
 function formatDate(date) {
@@ -631,24 +694,6 @@ const sessionDetails = {
   borderTop: `1px solid ${colors.borderSoft}`,
 };
 
-const liftRow = {
-  borderBottom: `1px solid ${colors.borderSoft}`,
-};
-
-const liftSummary = {
-  width: "100%",
-  border: 0,
-  borderRadius: 0,
-  background: "transparent",
-  padding: "10px 0",
-  display: "flex",
-  justifyContent: "space-between",
-  alignItems: "center",
-  gap: 12,
-  textAlign: "left",
-  fontWeight: 400,
-};
-
 const liftName = {
   color: colors.textSoft,
   fontSize: 14,
@@ -660,43 +705,6 @@ const liftVolume = {
   color: colors.muted,
   fontSize: 13,
   whiteSpace: "nowrap",
-};
-
-const setDetails = {
-  display: "grid",
-  gap: 10,
-  padding: "0 0 12px",
-};
-
-const setList = {
-  listStyle: "none",
-  margin: 0,
-  padding: "4px 12px",
-  borderRadius: radii.md,
-  background: colors.surface,
-  border: `1px solid ${colors.borderSoft}`,
-};
-
-const setLine = {
-  ...type.number,
-  display: "flex",
-  alignItems: "center",
-  gap: 10,
-  padding: "6px 0",
-  color: colors.textSoft,
-  fontSize: 13,
-};
-
-const setNumber = {
-  width: 18,
-  color: colors.mutedStrong,
-  fontSize: 12,
-};
-
-const liftActions = {
-  display: "flex",
-  justifyContent: "flex-end",
-  gap: 8,
 };
 
 const sessionActions = {
@@ -722,16 +730,6 @@ const modalOverlay = {
   padding: 16,
 };
 
-const modalPanel = {
-  width: "min(440px, 100%)",
-  maxHeight: "88vh",
-  overflow: "auto",
-  border: `1px solid ${colors.border}`,
-  borderRadius: radii.xl,
-  background: colors.surface,
-  boxShadow: "0 24px 60px rgba(0, 0, 0, 0.5)",
-};
-
 const modalHeader = {
   display: "flex",
   justifyContent: "space-between",
@@ -744,12 +742,6 @@ const closeBtn = {
   width: 34,
   height: 34,
   padding: 0,
-};
-
-const modalBody = {
-  display: "grid",
-  gap: 14,
-  padding: 18,
 };
 
 const field = {
@@ -773,9 +765,98 @@ const fieldError = {
   color: colors.danger,
 };
 
+const liftRow = {
+  width: "100%",
+  border: 0,
+  borderRadius: 0,
+  borderBottom: `1px solid ${colors.borderSoft}`,
+  background: "transparent",
+  padding: "11px 0",
+  display: "flex",
+  justifyContent: "space-between",
+  alignItems: "center",
+  gap: 12,
+  textAlign: "left",
+  fontWeight: 400,
+};
+
+const setSummary = {
+  ...type.meta,
+  margin: "2px 0 0",
+  overflowWrap: "anywhere",
+};
+
+// Header and footer stay put; only the set rows scroll, so the window never outgrows the screen.
+const modalPanel = {
+  width: "min(440px, 100%)",
+  maxHeight: "min(88dvh, 720px)",
+  display: "flex",
+  flexDirection: "column",
+  border: `1px solid ${colors.border}`,
+  borderRadius: radii.xl,
+  background: colors.surface,
+  boxShadow: "0 24px 60px rgba(0, 0, 0, 0.5)",
+  outline: "none",
+};
+
+const modalBody = {
+  display: "grid",
+  gap: 14,
+  padding: "14px 18px",
+  overflowY: "auto",
+  overscrollBehavior: "contain",
+  minHeight: 0,
+};
+
+const modalFooter = {
+  display: "flex",
+  justifyContent: "space-between",
+  alignItems: "center",
+  gap: 8,
+  padding: "12px 18px 16px",
+  borderTop: `1px solid ${colors.borderSoft}`,
+};
+
 const editActions = {
   display: "flex",
-  justifyContent: "flex-end",
   gap: 8,
-  marginTop: 4,
+};
+
+const setGridColumns = "24px minmax(0, 1fr) minmax(0, 1fr) 34px";
+
+const setGridHeader = {
+  ...type.meta,
+  fontSize: 12,
+  display: "grid",
+  gridTemplateColumns: setGridColumns,
+  gap: 8,
+};
+
+const setGridRow = {
+  display: "grid",
+  gridTemplateColumns: setGridColumns,
+  gap: 8,
+  alignItems: "center",
+};
+
+const setNumber = {
+  color: colors.mutedStrong,
+  fontSize: 13,
+  textAlign: "center",
+};
+
+const setInput = {
+  textAlign: "center",
+  padding: "9px 6px",
+};
+
+const removeSetBtn = {
+  width: 34,
+  height: 34,
+  padding: 0,
+};
+
+const addSetBtn = {
+  width: "100%",
+  marginTop: 2,
 };
