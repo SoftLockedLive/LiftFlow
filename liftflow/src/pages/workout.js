@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/router";
 import ConfirmDialog from "../components/ConfirmDialog";
+import PlateCalculator from "../components/PlateCalculator";
 import { upsertCustomExercise } from "../lib/customExercises";
 import { MuscleDot } from "../components/MuscleBar";
 import { getLiftMuscleGroup, getMuscleGroup } from "../lib/muscleGroups";
@@ -12,6 +13,7 @@ import { getTodayName } from "../lib/today";
 import { getWorkouts, saveWorkout } from "../lib/workoutStorage";
 import { calculateSessionSummary, normalizeExerciseName } from "../lib/workoutAnalytics";
 import { buildCoachRecommendation, buildLiveSetRecommendation } from "../lib/coach";
+import { useRestAlert } from "../lib/restAlert";
 import { detectRepPRs } from "../lib/strength";
 import { getLoadProfile } from "../lib/loadProfiles";
 import { colors, dayColors, radii, tint, type } from "../lib/theme";
@@ -38,6 +40,8 @@ export default function Workout() {
   const [addOpen, setAddOpen] = useState(false);
   const [addDraft, setAddDraft] = useState(createEmptyAddDraft());
   const [addSearch, setAddSearch] = useState("");
+  const [plateFor, setPlateFor] = useState(null);
+  const restAlert = useRestAlert();
   const units = useUnits();
 
   // Remaining rest is derived from an end timestamp, so throttled or paused
@@ -64,6 +68,12 @@ export default function Workout() {
     const now = Date.now();
     setRestNow(now);
     setRestEndsAt(now + restPreset * 1000);
+    restAlert.schedule(restPreset);
+  }
+
+  function resetRest() {
+    setRestEndsAt(0);
+    restAlert.cancel();
   }
 
   useEffect(() => {
@@ -519,6 +529,16 @@ export default function Workout() {
               <strong style={{ ...timerValue, color: restSeconds > 0 ? colors.brand : colors.text }}>
                 {formatRestTime(restSeconds)}
               </strong>
+              <button
+                type="button"
+                onClick={restAlert.toggle}
+                aria-pressed={restAlert.enabled}
+                aria-label="Sound and vibrate when rest ends"
+                title={restAlert.enabled ? "Alert on" : "Alert off"}
+                style={{ ...alertBtn, ...(restAlert.enabled ? alertBtnOn : {}) }}
+              >
+                <BellIcon off={!restAlert.enabled} />
+              </button>
             </div>
             <div style={timerActions}>
               <div style={timerPresets} role="group" aria-label="Rest length">
@@ -540,7 +560,7 @@ export default function Workout() {
               <button type="button" onClick={startRest} style={timerStart}>
                 Start
               </button>
-              <button type="button" className="ghost" onClick={() => setRestEndsAt(0)} style={timerReset}>
+              <button type="button" className="ghost" onClick={resetRest} style={timerReset}>
                 Reset
               </button>
             </div>
@@ -709,6 +729,21 @@ export default function Workout() {
                       {coach.workingSetPlan && <span style={coachPlan}>{coach.workingSetPlan}</span>}
                       <strong style={coachAction}>{coach.nextAction}</strong>
                     </div>
+                    {activeLift.type === "barbell" && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setPlateFor({
+                            exercise: performedExercise,
+                            weight: coach.workingWeight || 0,
+                            bar: coach.units === units ? coach.minimumLoad : 0,
+                          })
+                        }
+                        style={plateBtn}
+                      >
+                        Plate math{coach.workingWeight ? ` for ${coach.workingWeight} ${unitLabel(units)}` : ""}
+                      </button>
+                    )}
                     {liveCoach && (
                       <div style={{ ...liveCoachBox, ...getLiveCoachTone(liveCoach.tone) }}>
                         <strong style={liveCoachLabel}>{liveCoach.label}</strong>
@@ -821,6 +856,15 @@ export default function Workout() {
         onCancel={() => setFinishCheck(null)}
         onConfirm={finishWorkout}
       />
+
+      {plateFor && (
+        <PlateCalculator
+          key={`${plateFor.exercise}-${plateFor.weight}`}
+          {...plateFor}
+          units={units}
+          onClose={() => setPlateFor(null)}
+        />
+      )}
 
       {addOpen && (
         <div style={modalOverlay} onClick={() => setAddOpen(false)}>
@@ -989,6 +1033,25 @@ export default function Workout() {
         </div>
       )}
     </div>
+  );
+}
+
+function BellIcon({ off }) {
+  return (
+    <svg
+      width="16"
+      height="16"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
+      {off && <path d="m2 2 20 20" />}
+    </svg>
   );
 }
 
@@ -1519,6 +1582,33 @@ const timerStart = {
   minHeight: 34,
   padding: "6px 14px",
   fontSize: 13,
+};
+
+const alertBtn = {
+  alignSelf: "center",
+  width: 30,
+  height: 30,
+  padding: 0,
+  display: "grid",
+  placeItems: "center",
+  borderRadius: radii.pill,
+  background: "transparent",
+  borderColor: "transparent",
+  color: colors.mutedStrong,
+};
+
+const alertBtnOn = { color: colors.brand, background: tint(colors.brand, 0.1) };
+
+const plateBtn = {
+  justifySelf: "start",
+  marginTop: 2,
+  padding: "6px 12px",
+  borderRadius: radii.pill,
+  background: "transparent",
+  borderColor: tint(colors.brand, 0.3),
+  color: colors.brand,
+  fontSize: 13,
+  fontWeight: 550,
 };
 
 const timerReset = {
