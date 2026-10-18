@@ -1029,20 +1029,27 @@ export default function Plan() {
                 ✕
               </button>
             </div>
-            <div style={modalBody}>
+            <div style={previewBody}>
+              {templatePreview.kind === "split" ? (
+                <div style={previewList}>
+                  {Object.entries(templatePreview.template.days).map(([dayName, config]) => (
+                    <PreviewDay
+                      key={dayName}
+                      dayName={dayName}
+                      config={config}
+                      onUseDay={() => applyTemplateDayToSelected(dayName, config)}
+                      useLabel={`Only this day → ${selectedDay.slice(0, 3)}`}
+                    />
+                  ))}
+                </div>
+              ) : (
+                <PreviewDay dayName={selectedDay} config={templatePreview.template.config} />
+              )}
+            </div>
+            <div style={previewFooter}>
               {templatePreview.kind === "split" ? (
                 <>
-                  <div style={previewList}>
-                    {Object.entries(templatePreview.template.days).map(([dayName, config]) => (
-                      <PreviewDay
-                        key={dayName}
-                        dayName={dayName}
-                        config={config}
-                        onUseDay={() => applyTemplateDayToSelected(dayName, config)}
-                        useLabel={`Use for ${selectedDay.slice(0, 3)}`}
-                      />
-                    ))}
-                  </div>
+                  <p style={previewFooterNote}>Applying replaces your whole week.</p>
                   <div style={modalActions}>
                     <button type="button" onClick={() => saveCurrentThenApply(templatePreview.template.id)}>
                       Save current + apply
@@ -1057,17 +1064,14 @@ export default function Plan() {
                   </div>
                 </>
               ) : (
-                <>
-                  <PreviewDay dayName={selectedDay} config={templatePreview.template.config} />
-                  <button
-                    type="button"
-                    className="primary"
-                    onClick={() => applyDayTemplateNow(templatePreview.template.id, templatePreview.recoveryTemplate)}
-                    style={fullButton}
-                  >
-                    Use for {selectedDay}
-                  </button>
-                </>
+                <button
+                  type="button"
+                  className="primary"
+                  onClick={() => applyDayTemplateNow(templatePreview.template.id, templatePreview.recoveryTemplate)}
+                  style={fullButton}
+                >
+                  Use for {selectedDay}
+                </button>
               )}
             </div>
           </section>
@@ -1764,9 +1768,36 @@ const modalPanel = {
   outline: "none",
 };
 
+// Header and footer stay put and only the days scroll, so the apply buttons are always on screen.
 const previewPanel = {
   ...modalPanel,
   width: "min(620px, 100%)",
+  maxHeight: "min(88dvh, 820px)",
+  overflow: "hidden",
+  display: "flex",
+  flexDirection: "column",
+};
+
+const previewBody = {
+  display: "grid",
+  gap: 14,
+  padding: "14px 18px",
+  overflowY: "auto",
+  overscrollBehavior: "contain",
+  minHeight: 0,
+};
+
+const previewFooter = {
+  display: "grid",
+  gap: 8,
+  padding: "12px 18px 16px",
+  borderTop: `1px solid ${colors.borderSoft}`,
+};
+
+const previewFooterNote = {
+  ...type.meta,
+  margin: 0,
+  fontSize: 12,
 };
 
 const modalHeader = {
