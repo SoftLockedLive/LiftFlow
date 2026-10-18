@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import ConfirmDialog from "../components/ConfirmDialog";
+import { MuscleDot } from "../components/MuscleBar";
 import { deleteManualPR, getManualPRs, upsertManualPR } from "../lib/manualPRs";
 import { buildPRRecords } from "../lib/prRecords";
 import { getWorkouts } from "../lib/workoutStorage";
 import { MUSCLE_GROUPS } from "../lib/muscleGroups";
-import { colors, radii, type } from "../lib/theme";
+import { colors, radii, tint, type } from "../lib/theme";
 import { formatWeight, fromDisplay, toInputValue, unitLabel, useUnits } from "../lib/units";
 
 const EMPTY_FORM = { id: "", exercise: "", weight: "", reps: "", original: null };
@@ -147,7 +148,10 @@ export default function PRs() {
                     style={groupHeader}
                     aria-expanded={expanded}
                   >
-                    <span style={groupName}>{group.label}</span>
+                    <span style={groupName}>
+                      <MuscleDot color={group.color} />
+                      {group.label}
+                    </span>
                     <span style={groupRight}>
                       <span style={countBadge}>{group.items.length}</span>
                       <Chevron open={expanded} />
@@ -164,7 +168,12 @@ export default function PRs() {
                               {formatWeight(pr.weight, units)}
                               {pr.reps ? <span style={prReps}> × {pr.reps} reps</span> : null}
                             </p>
-                            <p style={prSource}>{describeSource(pr)}</p>
+                            <p style={prSource}>
+                              <span style={pr.source === "manual" ? manualTag : loggedTag}>
+                                {pr.source === "manual" ? "Manual" : "Logged"}
+                              </span>
+                              {formatSourceDate(pr.date)}
+                            </p>
                           </div>
                           <div style={actions}>
                             <button type="button" className="ghost" onClick={() => editPR(pr)} style={editBtn}>
@@ -228,12 +237,10 @@ function Chevron({ open }) {
   );
 }
 
-function describeSource(pr) {
-  const date = pr.date
-    ? new Intl.DateTimeFormat("en", { month: "short", day: "numeric", year: "numeric" }).format(new Date(pr.date))
+function formatSourceDate(date) {
+  return date
+    ? new Intl.DateTimeFormat("en", { month: "short", day: "numeric", year: "numeric" }).format(new Date(date))
     : "";
-  if (pr.source === "manual") return date ? `Manual · ${date}` : "Manual";
-  return date ? `Logged · ${date}` : "Logged";
 }
 
 function groupPRs(prs, search) {
@@ -329,6 +336,10 @@ const groupHeader = {
 };
 
 const groupName = {
+  display: "flex",
+  alignItems: "center",
+  gap: 10,
+  minWidth: 0,
   color: colors.text,
   fontSize: 15,
   fontWeight: 550,
@@ -417,6 +428,31 @@ const formNote = {
 
 const prSource = {
   ...type.meta,
-  margin: "2px 0 0",
+  ...type.number,
+  display: "flex",
+  alignItems: "center",
+  flexWrap: "wrap",
+  gap: 8,
+  margin: "6px 0 0",
   fontSize: 12,
+};
+
+const sourceTag = {
+  padding: "2px 8px",
+  borderRadius: radii.pill,
+  fontSize: 12,
+  fontWeight: 550,
+  lineHeight: 1.3,
+};
+
+const manualTag = {
+  ...sourceTag,
+  color: colors.brand,
+  background: tint(colors.brand, 0.12),
+};
+
+const loggedTag = {
+  ...sourceTag,
+  color: colors.textSoft,
+  background: colors.surfaceRaised,
 };

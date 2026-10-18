@@ -143,15 +143,25 @@ export default function Profile() {
 
       <section style={card} aria-label="Stats">
         <div className="profile-stats" style={statsGrid}>
-          <Stat label="Big 3" value={formatWeight(total, units, { unit: false, grouping: true })} unit={label} />
-          <Stat label="DOTS" value={dotsScore || "--"} />
+          <Stat
+            label="Big 3"
+            value={formatWeight(total, units, { unit: false, grouping: true })}
+            unit={label}
+            color={colors.brand}
+            icon={ICONS.dumbbell}
+          />
+          <Stat label="DOTS" value={dotsScore || "--"} color={colors.violet} icon={ICONS.award} />
           <Stat
             label="Lean mass"
+            color={colors.success}
+            icon={ICONS.activity}
             value={leanMass === null ? "--" : formatWeight(leanMass, units, { unit: false, decimals: 0 })}
             unit={leanMass === null ? "" : label}
           />
           <Stat
             label="Change"
+            color={colors.muted}
+            icon={ICONS.trend}
             value={weightChange === null ? "--" : `${Number(weightChangeText) > 0 ? "+" : ""}${weightChangeText}`}
             unit={weightChange === null ? "" : label}
           />
@@ -320,10 +330,39 @@ function getInitials(name) {
   return "ME";
 }
 
-function Stat({ label, value, unit }) {
+const ICONS = {
+  dumbbell: <path d="M6.5 6.5v11M17.5 6.5v11M3 9.5v5M21 9.5v5M6.5 12h11" />,
+  award: (
+    <>
+      <circle cx="12" cy="8" r="6" />
+      <path d="M15.5 13 17 22l-5-3-5 3 1.5-9" />
+    </>
+  ),
+  activity: <path d="M22 12h-4l-3 9L9 3l-3 9H2" />,
+  trend: <path d="m3 17 6-6 4 4 8-8M14 7h7v7" />,
+};
+
+function Stat({ label, value, unit, color, icon }) {
   return (
     <div style={statCard}>
-      <span style={type.meta}>{label}</span>
+      <span style={statLabel}>
+        <span style={{ ...iconChip, color, background: tint(color, 0.14) }}>
+          <svg
+            width="16"
+            height="16"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            {icon}
+          </svg>
+        </span>
+        <span style={type.meta}>{label}</span>
+      </span>
       <strong style={statValue}>
         {value}
         {unit ? <span style={statUnit}> {unit}</span> : null}
@@ -432,6 +471,23 @@ const statCard = {
   background: colors.surfaceSoft,
   border: `1px solid ${colors.borderSoft}`,
   minWidth: 0,
+};
+
+const statLabel = {
+  display: "flex",
+  alignItems: "center",
+  gap: 8,
+  minWidth: 0,
+  marginBottom: 6,
+};
+
+const iconChip = {
+  width: 28,
+  height: 28,
+  borderRadius: radii.md,
+  display: "grid",
+  placeItems: "center",
+  flex: "0 0 auto",
 };
 
 const statValue = {

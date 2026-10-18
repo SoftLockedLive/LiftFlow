@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
+import { MuscleDot } from "../components/MuscleBar";
 import { getBigThree } from "../lib/bigThree";
+import { getLiftMuscleGroup } from "../lib/muscleGroups";
 import { getProfile } from "../lib/profile";
 import { getManualPRs } from "../lib/manualPRs";
 import { buildPRRecords } from "../lib/prRecords";
 import { getWorkouts } from "../lib/workoutStorage";
 import { buildProgressData } from "../lib/workoutAnalytics";
-import { colors, radii, type } from "../lib/theme";
+import { colors, liftColors, radii, tint, type } from "../lib/theme";
 import { formatVolume, formatWeight, unitLabel, useUnits } from "../lib/units";
 
 export default function Progress() {
@@ -28,8 +30,8 @@ export default function Progress() {
   const strengthPrRecords = useMemo(() => buildPRRecords(workouts, manualPrs), [workouts, manualPrs]);
   const strengthBest = useMemo(() => buildExerciseBestFromPRs(strengthPrRecords), [strengthPrRecords]);
   const strengthDisplayData = useMemo(
-    () => ({ ...strengthData, exerciseBest: strengthBest }),
-    [strengthData, strengthBest],
+    () => ({ ...strengthData, exerciseBest: strengthBest, exerciseColors: buildExerciseColors(strengthPrRecords) }),
+    [strengthData, strengthBest, strengthPrRecords],
   );
   const goals = useMemo(() => buildGoals(profile, getBigThree(workouts, manualPrs)), [profile, workouts, manualPrs]);
   const strengthTrend = useMemo(() => buildTrend(strengthData.sessions, units), [strengthData.sessions, units]);
@@ -52,10 +54,17 @@ function StrengthSection({ data, goals, trend, units }) {
   const leadGoal = goals.find((goal) => goal.target > 0 && goal.label !== "Bodyweight") ||
     goals[0] || { label: "Bench", current: 0, target: 0, percent: 0, remaining: 0 };
   const exerciseBest = Object.entries(data.exerciseBest).slice(0, 6);
+  const leadColor = goalColor(leadGoal);
 
   return (
     <>
-      <section style={heroCard}>
+      <section
+        style={{
+          ...heroCard,
+          background: `linear-gradient(135deg, ${tint(leadColor, 0.12)}, ${tint(leadColor, 0.02)} 60%), ${colors.surface}`,
+          border: `1px solid ${tint(leadColor, 0.28)}`,
+        }}
+      >
         <div style={heroTop}>
           <div style={{ minWidth: 0 }}>
             <p style={type.eyebrow}>Top strength target</p>
@@ -78,7 +87,7 @@ function StrengthSection({ data, goals, trend, units }) {
               <>{formatWeight(leadGoal.current, units)} · No goal set</>
             )}
           </p>
-          {leadGoal.target > 0 && <ProgressBar percent={leadGoal.percent} />}
+          {leadGoal.target > 0 && <ProgressBar percent={leadGoal.percent} color={leadColor} />}
         </div>
       </section>
 
@@ -109,7 +118,10 @@ function StrengthSection({ data, goals, trend, units }) {
           <div style={compactList}>
             {exerciseBest.map(([exercise, weight], index) => (
               <div key={exercise} style={{ ...compactRow, ...(index === 0 ? { borderTop: 0 } : {}) }}>
-                <span style={compactName}>{exercise}</span>
+                <span style={compactName}>
+                  <MuscleDot color={data.exerciseColors[exercise] || colors.muted} />
+                  {exercise}
+                </span>
                 <strong style={compactValue}>
                   {w(weight)}
                   <span style={unit}> {label}</span>
@@ -148,7 +160,7 @@ function GoalRow({ goal, first, units }) {
       </div>
       {hasTarget && (
         <>
-          <ProgressBar percent={goal.percent} />
+          <ProgressBar percent={goal.percent} color={goalColor(goal)} />
           <p style={goalCopy}>{goalStatus(goal, units, "to go")}</p>
         </>
       )}
@@ -161,7 +173,11 @@ function goalStatus(goal, units, suffix) {
   return goal.remaining > 0 ? `${formatWeight(goal.remaining, units)} ${suffix}` : "Goal hit";
 }
 
-function ProgressBar({ percent }) {
+function goalColor(goal) {
+  return liftColors[String(goal?.label || "").toLowerCase()] || colors.brand;
+}
+
+function ProgressBar({ percent, color }) {
   const hit = percent >= 100;
   return (
     <div
@@ -171,9 +187,7 @@ function ProgressBar({ percent }) {
       aria-valuemin={0}
       aria-valuemax={100}
     >
-      <div
-        style={{ ...barFill, width: `${Math.min(100, percent)}%`, background: hit ? colors.accent : colors.brand }}
-      />
+      <div style={{ ...barFill, width: `${Math.min(100, percent)}%`, background: hit ? colors.accent : color }} />
     </div>
   );
 }
@@ -229,6 +243,13 @@ function buildExerciseBestFromPRs(prs) {
     const weight = Number(pr.weight || 0);
     if (pr.exercise && weight > 0) best[pr.exercise] = weight;
     return best;
+  }, {});
+}
+
+function buildExerciseColors(prs) {
+  return (prs || []).reduce((map, pr) => {
+    if (pr.exercise) map[pr.exercise] = getLiftMuscleGroup(pr).color;
+    return map;
   }, {});
 }
 
@@ -320,7 +341,15 @@ const compactRow = {
   borderTop: `1px solid ${colors.borderSoft}`,
 };
 
-const compactName = { ...type.body, color: colors.text, minWidth: 0, overflowWrap: "anywhere" };
+const compactName = {
+  ...type.body,
+  display: "flex",
+  alignItems: "center",
+  gap: 10,
+  color: colors.text,
+  minWidth: 0,
+  overflowWrap: "anywhere",
+};
 const compactValue = { ...type.number, color: colors.textSoft, fontSize: 14, fontWeight: 500, whiteSpace: "nowrap" };
 const unit = { color: colors.muted, fontWeight: 400 };
 const emptyState = {

@@ -83,14 +83,22 @@ export default function Notes() {
             </button>
           </div>
           <div style={recapStats}>
-            <RecapStat label="Lifts" value={recap.lifts || 0} />
-            <RecapStat label="Sets" value={recap.sets || 0} />
+            <RecapStat label="Lifts" value={recap.lifts || 0} color={colors.brand} icon={ICONS.dumbbell} />
+            <RecapStat label="Sets" value={recap.sets || 0} color={colors.violet} icon={ICONS.layers} />
             <RecapStat
               label="Volume"
+              color={colors.success}
+              icon={ICONS.bars}
               value={formatVolume(Number(recap.volume || 0), units, { unit: false })}
               unit={unitLabel(units)}
             />
-            <RecapStat label="PRs" value={recapPrs.length} highlight={recapPrs.length > 0} />
+            <RecapStat
+              label="PRs"
+              value={recapPrs.length}
+              highlight={recapPrs.length > 0}
+              color={colors.accent}
+              icon={ICONS.trophy}
+            />
           </div>
           {recapPrs.length > 0 && (
             <ul style={prList} aria-label="New PRs">
@@ -296,10 +304,45 @@ function dismissRecap(setRecap) {
   setRecap(null);
 }
 
-function RecapStat({ label, value, unit, highlight }) {
+const ICONS = {
+  dumbbell: <path d="M6.5 6.5v11M17.5 6.5v11M3 9.5v5M21 9.5v5M6.5 12h11" />,
+  layers: (
+    <>
+      <path d="m12 2 10 5-10 5L2 7Z" />
+      <path d="m2 17 10 5 10-5M2 12l10 5 10-5" />
+    </>
+  ),
+  bars: <path d="M3 3v18h18M8 17v-5M13 17V8M18 17v-9" />,
+  trophy: (
+    <>
+      <path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6M18 9h1.5a2.5 2.5 0 0 0 0-5H18M4 22h16" />
+      <path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22" />
+      <path d="M18 2H6v7a6 6 0 0 0 12 0V2Z" />
+    </>
+  ),
+};
+
+function RecapStat({ label, value, unit, highlight, color, icon }) {
   return (
     <div style={recapStat}>
-      <span style={type.meta}>{label}</span>
+      <span style={statLabel}>
+        <span style={{ ...iconChip, color, background: tint(color, 0.14) }}>
+          <svg
+            width="16"
+            height="16"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            {icon}
+          </svg>
+        </span>
+        <span style={type.meta}>{label}</span>
+      </span>
       <strong style={{ ...recapValue, ...(highlight ? { color: colors.accent } : {}) }}>
         {value}
         {unit && <span style={recapUnit}> {unit}</span>}
@@ -366,6 +409,23 @@ const recapStat = {
   background: colors.surfaceSoft,
   border: `1px solid ${colors.borderSoft}`,
   minWidth: 0,
+};
+
+const statLabel = {
+  display: "flex",
+  alignItems: "center",
+  gap: 8,
+  minWidth: 0,
+  marginBottom: 6,
+};
+
+const iconChip = {
+  width: 28,
+  height: 28,
+  borderRadius: radii.md,
+  display: "grid",
+  placeItems: "center",
+  flex: "0 0 auto",
 };
 
 const recapValue = {

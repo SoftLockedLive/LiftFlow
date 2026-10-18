@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/router";
 import ConfirmDialog from "../components/ConfirmDialog";
 import { upsertCustomExercise } from "../lib/customExercises";
-import { getMuscleGroup } from "../lib/muscleGroups";
+import { MuscleDot } from "../components/MuscleBar";
+import { getLiftMuscleGroup, getMuscleGroup } from "../lib/muscleGroups";
 import { getManualPRs } from "../lib/manualPRs";
 import { getPlan } from "../lib/plan";
 import { buildPRMap, detectPRs, formatPR } from "../lib/prRecords";
@@ -407,7 +408,7 @@ export default function Workout() {
     <div style={wrap}>
       <header style={header}>
         <div style={{ minWidth: 0 }}>
-          <p style={type.eyebrow}>
+          <p style={{ ...type.eyebrow, color: colors.brand }}>
             {selectedDay} · {program.length} lift{program.length === 1 ? "" : "s"}
           </p>
           <h1 style={title}>{focusName}</h1>
@@ -543,7 +544,7 @@ export default function Workout() {
           </div>
 
           {program.map((lift) => {
-            const group = getMuscleGroup(lift.muscleGroup);
+            const group = getLiftMuscleGroup(lift);
             const workingSets = Array.isArray(safeSession[lift.id]) ? safeSession[lift.id] : [];
             const variationOptions = getVariationOptions(lift);
             const variationDraft = normalizeVariationDraft(safeSession.__variations?.[lift.id]);
@@ -567,13 +568,18 @@ export default function Workout() {
             const isTime = lift.targetType === "time";
 
             return (
-              <article key={lift.id} style={liftCard}>
+              <article key={lift.id} style={{ ...liftCard, borderLeftColor: group.color }}>
                 <div style={liftHeader}>
                   <div style={{ minWidth: 0 }}>
                     <h2 style={liftTitle}>{performedExercise}</h2>
                     <p style={liftMeta}>
-                      {group.label} · {formatWorkoutTarget(lift)}
-                      {swapped ? ` · planned ${lift.exercise}` : ""}
+                      <span style={{ ...muscleTag, color: group.color, background: tint(group.color, 0.12) }}>
+                        {group.label}
+                      </span>
+                      <span>
+                        {formatWorkoutTarget(lift)}
+                        {swapped ? ` · planned ${lift.exercise}` : ""}
+                      </span>
                     </p>
                     {!isTime && activePr && <span style={prBadge}>{formatPR(activePr, units)}</span>}
                   </div>
@@ -855,10 +861,11 @@ export default function Workout() {
                         onClick={() => addExerciseToWorkout(lift)}
                         style={{ ...libraryItem, ...(index === 0 ? { borderTop: 0 } : {}) }}
                       >
+                        <MuscleDot color={getLiftMuscleGroup(lift).color} />
                         <span style={libraryText}>
                           <strong style={libraryName}>{lift.exercise}</strong>
                           <span style={libraryMeta}>
-                            {lift.sourceDay} · {getMuscleGroup(lift.muscleGroup).label} · {formatWorkoutTarget(lift)}
+                            {lift.sourceDay} · {getLiftMuscleGroup(lift).label} · {formatWorkoutTarget(lift)}
                           </span>
                         </span>
                         <span style={libraryAdd}>Add</span>
@@ -1515,7 +1522,13 @@ const timerReset = {
 };
 
 const liftCard = {
-  ...card,
+  borderWidth: 1,
+  borderStyle: "solid",
+  borderColor: colors.border,
+  borderLeftWidth: 3,
+  borderRadius: radii.xl,
+  background: colors.surface,
+  padding: 16,
   display: "grid",
   gap: 12,
 };
@@ -1544,7 +1557,19 @@ const liftTitle = {
 const liftMeta = {
   ...type.meta,
   ...type.number,
-  margin: "3px 0 0",
+  margin: "6px 0 0",
+  display: "flex",
+  flexWrap: "wrap",
+  alignItems: "center",
+  gap: "4px 8px",
+};
+
+const muscleTag = {
+  fontSize: 12,
+  fontWeight: 550,
+  padding: "2px 8px",
+  borderRadius: radii.pill,
+  whiteSpace: "nowrap",
 };
 
 const prBadge = {
@@ -1977,6 +2002,7 @@ const libraryText = {
   display: "grid",
   gap: 2,
   minWidth: 0,
+  flex: "1 1 auto",
 };
 
 const libraryName = {

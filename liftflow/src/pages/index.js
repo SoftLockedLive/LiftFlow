@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/router";
+import MuscleBar, { MuscleDot } from "../components/MuscleBar";
 import { isOldSite } from "../components/MoveNotice";
 import { arrivedWithTransfer } from "../lib/backup";
 import { getBigThree } from "../lib/bigThree";
@@ -17,7 +18,8 @@ import {
   getLiftSets,
   getWorkoutItems,
 } from "../lib/workoutAnalytics";
-import { colors, dayColors, radii, tint, type } from "../lib/theme";
+import { getLiftMuscleGroup } from "../lib/muscleGroups";
+import { colors, dayColors, liftColors, radii, tint, type } from "../lib/theme";
 import { formatVolume, formatWeight, fromInputValue, unitLabel, useUnits } from "../lib/units";
 
 const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
@@ -110,7 +112,7 @@ export default function Home() {
   return (
     <div style={homeWrap}>
       <header style={pageHeader}>
-        <p style={type.eyebrow}>{dateLabel || " "}</p>
+        <p style={{ ...type.eyebrow, color: colors.brand }}>{dateLabel || " "}</p>
         <h1 style={type.pageTitle}>{firstName ? `Hey, ${firstName}` : "Ready to train?"}</h1>
       </header>
 
@@ -136,7 +138,11 @@ export default function Home() {
 
       <section
         className={flowMotion ? `home-flow-${flowMotion}` : ""}
-        style={focusCard}
+        style={{
+          ...focusCard,
+          border: `1px solid ${tint(flowAccent, 0.3)}`,
+          background: `linear-gradient(135deg, ${tint(flowAccent, 0.13)}, ${tint(flowAccent, 0.02)} 60%), ${colors.surface}`,
+        }}
         onTouchStart={(event) => {
           const touch = event.touches[0];
           setTouchStart(touch ? { x: touch.clientX, y: touch.clientY } : null);
@@ -178,11 +184,14 @@ export default function Home() {
           <ol style={flowList}>
             {flowItem.lifts.map((lift, index) => (
               <li key={lift.id || lift.exercise} style={{ ...flowLiftRow, ...(index === 0 ? { borderTop: 0 } : {}) }}>
-                <div style={{ minWidth: 0 }}>
-                  <strong style={flowLiftName}>{lift.exercise}</strong>
-                  <p style={flowLiftMeta}>
-                    {lift.sets || "--"} × {lift.reps || "--"}
-                  </p>
+                <div style={flowLiftMain}>
+                  <MuscleDot color={getLiftMuscleGroup(lift).color} />
+                  <div style={{ minWidth: 0 }}>
+                    <strong style={flowLiftName}>{lift.exercise}</strong>
+                    <p style={flowLiftMeta}>
+                      {lift.sets || "--"} × {lift.reps || "--"}
+                    </p>
+                  </div>
                 </div>
                 <span style={flowLiftPr}>{getLiftPR(lift, prs, units)}</span>
               </li>
@@ -214,9 +223,17 @@ export default function Home() {
         </div>
         <div style={bigThreeGrid}>
           {bigThree.lifts.map((lift) => (
-            <div key={lift.label} style={bigThreeCell}>
+            <div
+              key={lift.label}
+              style={{
+                ...bigThreeCell,
+                borderColor: `${lift.value ? BIG_THREE_COLORS[lift.label] : colors.borderSoft} ${colors.borderSoft} ${colors.borderSoft}`,
+              }}
+            >
               <span style={type.meta}>{lift.label}</span>
-              <strong style={{ ...bigThreeValue, color: lift.value ? colors.text : colors.mutedStrong }}>
+              <strong
+                style={{ ...bigThreeValue, color: lift.value ? BIG_THREE_COLORS[lift.label] : colors.mutedStrong }}
+              >
                 {lift.value ? formatWeight(lift.value, units, { unit: false }) : "--"}
                 {lift.value ? <span style={bigThreeUnit}> {unitLabel(units)}</span> : null}
               </strong>
@@ -262,6 +279,7 @@ export default function Home() {
                       <p style={recentDate}>
                         {session.date} · {session.sets} {session.sets === 1 ? "set" : "sets"}
                       </p>
+                      <MuscleBar lifts={session.lifts} style={recentBar} />
                     </div>
                     <span style={recentLoad}>{formatVolume(session.volume, units)}</span>
                   </button>
@@ -483,9 +501,18 @@ function getFlowLabel(day, today) {
   return day;
 }
 
+const BIG_THREE_COLORS = { Bench: liftColors.bench, Squat: liftColors.squat, Deadlift: liftColors.deadlift };
+
+// A training day takes the color of the muscle group with the most planned sets.
 function getFlowAccent(day) {
   if (day?.recovery) return dayColors.recovery;
-  return day?.accent || colors.brand;
+  const totals = {};
+  (day?.lifts || []).forEach((lift) => {
+    const group = getLiftMuscleGroup(lift);
+    totals[group.color] = (totals[group.color] || 0) + (Number.parseInt(lift.sets, 10) || 1);
+  });
+  const [top] = Object.entries(totals).sort((a, b) => b[1] - a[1]);
+  return top ? top[0] : colors.brand;
 }
 
 function getLiftPR(lift, prs, units) {
@@ -711,7 +738,8 @@ const bigThreeCell = {
   padding: "10px 12px",
   borderRadius: radii.lg,
   background: colors.surfaceSoft,
-  border: `1px solid ${colors.borderSoft}`,
+  borderStyle: "solid",
+  borderWidth: "3px 1px 1px",
   minWidth: 0,
 };
 
@@ -892,4 +920,16 @@ const fullButton = {
   width: "100%",
   padding: "12px 16px",
   marginTop: 4,
+};
+
+const flowLiftMain = {
+  display: "flex",
+  alignItems: "center",
+  gap: 10,
+  minWidth: 0,
+};
+
+const recentBar = {
+  marginTop: 8,
+  maxWidth: 160,
 };

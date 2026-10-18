@@ -64,7 +64,12 @@ export default function Settings() {
 
       <section style={card}>
         <div>
-          <h2 style={type.sectionTitle}>Data backup</h2>
+          <SectionTitle
+            color={colors.brand}
+            icon={<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3" />}
+          >
+            Data backup
+          </SectionTitle>
           <p style={copy}>
             Export your local LiftFlow data before changing phones, clearing browser storage, or testing big edits.
           </p>
@@ -82,7 +87,12 @@ export default function Settings() {
 
       <section style={card}>
         <div>
-          <h2 style={type.sectionTitle}>Reset</h2>
+          <SectionTitle
+            color={colors.danger}
+            icon={<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8M3 3v5h5" />}
+          >
+            Reset
+          </SectionTitle>
           <p style={copy}>
             Clear only LiftFlow data stored on this device. This does not touch anything outside the app.
           </p>
@@ -106,6 +116,44 @@ export default function Settings() {
     </section>
   );
 }
+
+function SectionTitle({ color, icon, children }) {
+  return (
+    <div style={titleRow}>
+      <span style={{ ...iconChip, color, background: tint(color, 0.14) }}>
+        <svg
+          width="16"
+          height="16"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden="true"
+        >
+          {icon}
+        </svg>
+      </span>
+      <h2 style={type.sectionTitle}>{children}</h2>
+    </div>
+  );
+}
+
+const titleRow = {
+  display: "flex",
+  alignItems: "center",
+  gap: 10,
+};
+
+const iconChip = {
+  width: 28,
+  height: 28,
+  borderRadius: radii.md,
+  display: "grid",
+  placeItems: "center",
+  flex: "0 0 auto",
+};
 
 const wrap = {
   display: "grid",

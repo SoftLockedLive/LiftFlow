@@ -25,7 +25,10 @@ html,
 body {
   margin: 0;
   padding: 0;
-  background: var(--lf-bg);
+  /* Soft ambient light from the logo's colors at the top of the page. */
+  background:
+    radial-gradient(1200px 520px at 15% -10%, rgba(61, 184, 245, 0.1), transparent 60%),
+    radial-gradient(900px 480px at 100% 0%, rgba(167, 139, 250, 0.07), transparent 60%), var(--lf-bg);
   color: var(--lf-text);
   font-family:
     var(--font-sans),

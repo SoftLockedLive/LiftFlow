@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import ConfirmDialog, { useDialogFocus } from "../components/ConfirmDialog";
 import { deleteCustomExercise, getCustomExercises, upsertCustomExercise } from "../lib/customExercises";
-import { getMuscleGroup, MUSCLE_GROUPS } from "../lib/muscleGroups";
+import { MuscleDot } from "../components/MuscleBar";
+import { getLiftMuscleGroup, MUSCLE_GROUPS } from "../lib/muscleGroups";
 import { getLoadProfile, inferLoadType, LOAD_TYPES, normalizeLoadType } from "../lib/loadProfiles";
 import { deleteSavedSplit, getPlan, getSavedSplits, saveCurrentSplit, savePlan } from "../lib/plan";
 import { colors, radii, tint, type } from "../lib/theme";
@@ -470,7 +471,7 @@ export default function Plan() {
     <div style={wrap}>
       <header style={header}>
         <div style={{ display: "grid", gap: 6 }}>
-          <p style={type.eyebrow}>Program</p>
+          <p style={{ ...type.eyebrow, color: colors.brand }}>Program</p>
           <h1 style={type.pageTitle}>Your training split</h1>
         </div>
         <span style={count}>
@@ -481,6 +482,7 @@ export default function Plan() {
       <div style={dayRow} role="group" aria-label="Day">
         {DAYS.map((day) => {
           const selected = selectedDay === day;
+          const dominant = plan.__meta?.[day]?.recovery ? null : getDominantGroup(plan[day]);
           return (
             <button
               key={day}
@@ -490,7 +492,13 @@ export default function Plan() {
               style={{ ...dayChip, ...(selected ? dayChipSelected : {}) }}
             >
               {day.slice(0, 3)}
-              {plan.__meta?.[day]?.recovery && <span style={recoveryDot} aria-label="Recovery day" />}
+              {plan.__meta?.[day]?.recovery && <span style={dayDot} aria-label="Recovery day" />}
+              {dominant && (
+                <span
+                  style={{ ...dayDot, background: dominant.color }}
+                  aria-label={`Mostly ${dominant.label.toLowerCase()}`}
+                />
+              )}
             </button>
           );
         })}
@@ -556,15 +564,20 @@ export default function Plan() {
         ) : (
           <div style={rowList}>
             {todayPlan.map((lift, index) => {
-              const group = getMuscleGroup(lift.muscleGroup);
+              const group = getLiftMuscleGroup(lift);
               const profile = getLoadProfile(lift);
 
               return (
                 <article key={lift.id} style={{ ...row, ...(index === 0 ? { borderTop: 0 } : {}) }}>
                   <div style={{ minWidth: 0 }}>
                     <h3 style={rowName}>{lift.exercise}</h3>
-                    <p style={rowMeta}>
-                      {group.label} · {formatLoadType(profile.type)} · {formatExerciseTarget(lift)}
+                    <p style={tagMeta}>
+                      <span style={{ ...muscleTag, color: group.color, background: tint(group.color, 0.12) }}>
+                        {group.label}
+                      </span>
+                      <span>
+                        {formatLoadType(profile.type)} · {formatExerciseTarget(lift)}
+                      </span>
                     </p>
                     {(lift.note || lift.stretches) && <p style={noteText}>{lift.note || lift.stretches}</p>}
                   </div>
@@ -643,9 +656,14 @@ export default function Plan() {
                 aria-expanded={tool.onClick ? undefined : active}
                 style={{ ...toolRow, ...(active ? toolRowActive : {}) }}
               >
-                <span style={{ minWidth: 0 }}>
-                  <span style={{ ...toolLabel, color: active ? colors.brand : colors.text }}>{tool.label}</span>
-                  <span style={toolHint}>{tool.hint}</span>
+                <span style={toolMain}>
+                  <span style={toolIcon}>
+                    <ToolIcon id={tool.id} />
+                  </span>
+                  <span style={{ minWidth: 0 }}>
+                    <span style={{ ...toolLabel, color: active ? colors.brand : colors.text }}>{tool.label}</span>
+                    <span style={toolHint}>{tool.hint}</span>
+                  </span>
                 </span>
                 <Chevron direction={tool.onClick ? "right" : active ? "up" : "down"} />
               </button>
@@ -849,15 +867,20 @@ export default function Plan() {
             ) : (
               <div style={wellList}>
                 {customLibrary.map((lift, index) => {
-                  const group = getMuscleGroup(lift.muscleGroup);
+                  const group = getLiftMuscleGroup(lift);
                   const profile = getLoadProfile(lift);
                   return (
                     <div key={lift.id} style={{ ...wellRow, ...(index === 0 ? { borderTop: 0 } : {}) }}>
-                      <div style={{ minWidth: 0 }}>
-                        <strong style={rowName}>{lift.exercise}</strong>
-                        <p style={rowMeta}>
-                          {group.label} · {formatLoadType(profile.type)} · {formatExerciseTarget(lift)}
-                        </p>
+                      <div style={libraryMain}>
+                        <span style={libraryDot}>
+                          <MuscleDot color={group.color} />
+                        </span>
+                        <div style={{ minWidth: 0 }}>
+                          <strong style={rowName}>{lift.exercise}</strong>
+                          <p style={rowMeta}>
+                            {group.label} · {formatLoadType(profile.type)} · {formatExerciseTarget(lift)}
+                          </p>
+                        </div>
                       </div>
                       <div style={actions}>
                         <button type="button" onClick={() => addExerciseToDay(lift)} style={smallBtn}>
@@ -889,18 +912,23 @@ export default function Plan() {
             ) : (
               <div style={wellList}>
                 {defaultLibrary.map((lift, index) => {
-                  const group = getMuscleGroup(lift.muscleGroup);
+                  const group = getLiftMuscleGroup(lift);
                   const profile = getLoadProfile(lift);
                   return (
                     <div
                       key={`${lift.exercise}-${lift.muscleGroup}`}
                       style={{ ...wellRow, ...(index === 0 ? { borderTop: 0 } : {}) }}
                     >
-                      <div style={{ minWidth: 0 }}>
-                        <strong style={rowName}>{lift.exercise}</strong>
-                        <p style={rowMeta}>
-                          {group.label} · {formatLoadType(profile.type)} · {formatExerciseTarget(lift)}
-                        </p>
+                      <div style={libraryMain}>
+                        <span style={libraryDot}>
+                          <MuscleDot color={group.color} />
+                        </span>
+                        <div style={{ minWidth: 0 }}>
+                          <strong style={rowName}>{lift.exercise}</strong>
+                          <p style={rowMeta}>
+                            {group.label} · {formatLoadType(profile.type)} · {formatExerciseTarget(lift)}
+                          </p>
+                        </div>
                       </div>
                       <button type="button" onClick={() => addExerciseToDay(lift)} style={smallBtn}>
                         Add
@@ -1116,6 +1144,49 @@ function Chevron({ direction }) {
   );
 }
 
+const TOOL_ICON_PATHS = {
+  templates: ["M3 4h18v16H3z", "M3 10h18", "M9 4v16"],
+  days: ["M3 5h18v16H3z", "M16 3v4", "M8 3v4", "M3 10h18"],
+  library: ["M4 19.5V5a2 2 0 0 1 2-2h14v18H6a2 2 0 0 1-2-1.5z", "M4 19.5A2 2 0 0 1 6 17h14"],
+  warmup: ["M12 3c1 3 4 5 4 9a4 4 0 0 1-8 0c0-2 1-3 2-4 0 2 1 3 2 3 0-3-1-5 0-8z"],
+  create: ["M12 5v14", "M5 12h14"],
+  saved: ["M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"],
+};
+
+function ToolIcon({ id }) {
+  return (
+    <svg
+      width="16"
+      height="16"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      {(TOOL_ICON_PATHS[id] || []).map((d) => (
+        <path key={d} d={d} />
+      ))}
+    </svg>
+  );
+}
+
+// The muscle group with the most planned sets on a day (null when the day has no lifts).
+function getDominantGroup(lifts) {
+  if (!Array.isArray(lifts) || lifts.length === 0) return null;
+  const totals = new Map();
+  lifts.forEach((lift) => {
+    const group = getLiftMuscleGroup(lift);
+    const sets = Number.parseInt(lift?.sets, 10) || 1;
+    const current = totals.get(group.id) || { group, sets: 0 };
+    current.sets += sets;
+    totals.set(group.id, current);
+  });
+  return [...totals.values()].sort((a, b) => b.sets - a.sets)[0].group;
+}
+
 function formatWarmupMovement(movement) {
   if (movement.mode === "time") return movement.time || "Timed";
   const sets = movement.sets || "--";
@@ -1301,7 +1372,10 @@ function PreviewDay({ dayName, config, onUseDay, useLabel = "Use this day" }) {
         <div style={previewLiftList}>
           {lifts.map((lift) => (
             <div key={`${dayName}-${lift.exercise}-${lift.sets}-${lift.reps}`} style={previewLiftRow}>
-              <span style={{ minWidth: 0 }}>{lift.exercise}</span>
+              <span style={previewLiftName}>
+                <MuscleDot color={getLiftMuscleGroup(lift).color} />
+                {lift.exercise}
+              </span>
               <span style={previewLiftTarget}>{formatExerciseTarget(lift)}</span>
             </div>
           ))}
@@ -1359,7 +1433,7 @@ const dayChipSelected = {
   borderColor: tint(colors.brand, 0.4),
 };
 
-const recoveryDot = {
+const dayDot = {
   position: "absolute",
   top: 5,
   right: 7,
@@ -1456,6 +1530,37 @@ const rowMeta = {
   margin: "2px 0 0",
 };
 
+const tagMeta = {
+  ...rowMeta,
+  margin: "4px 0 0",
+  display: "flex",
+  flexWrap: "wrap",
+  alignItems: "center",
+  gap: "4px 8px",
+};
+
+const muscleTag = {
+  fontSize: 12,
+  fontWeight: 550,
+  padding: "2px 8px",
+  borderRadius: radii.pill,
+  whiteSpace: "nowrap",
+};
+
+const libraryMain = {
+  display: "flex",
+  alignItems: "flex-start",
+  gap: 10,
+  minWidth: 0,
+};
+
+const libraryDot = {
+  display: "flex",
+  alignItems: "center",
+  height: 20,
+  flex: "0 0 auto",
+};
+
 const noteText = {
   ...type.meta,
   margin: "4px 0 0",
@@ -1526,6 +1631,24 @@ const toolRow = {
 
 const toolRowActive = {
   background: tint(colors.brand, 0.06),
+};
+
+const toolMain = {
+  display: "flex",
+  alignItems: "center",
+  gap: 12,
+  minWidth: 0,
+};
+
+const toolIcon = {
+  width: 28,
+  height: 28,
+  flex: "0 0 auto",
+  display: "grid",
+  placeItems: "center",
+  borderRadius: radii.md,
+  background: tint(colors.brand, 0.14),
+  color: colors.brand,
 };
 
 const toolLabel = {
@@ -1701,6 +1824,13 @@ const previewDayHeader = {
 const previewLiftList = {
   display: "grid",
   marginTop: 8,
+};
+
+const previewLiftName = {
+  display: "flex",
+  alignItems: "center",
+  gap: 8,
+  minWidth: 0,
 };
 
 const previewLiftRow = {

@@ -22,6 +22,20 @@ export const colors = {
   blue: "#60a5fa",
 };
 
+// One hue per muscle group, used wherever a lift appears (dots, tags, bars, the Big 3), so
+// color always means "what you trained". Chosen to stay clear of brand blue and PR yellow.
+export const muscleColors = {
+  chest: "#fb7185",
+  back: "#818cf8",
+  legs: "#34d399",
+  shoulders: "#fb923c",
+  arms: "#e879f9",
+  core: "#2dd4bf",
+  neck: "#94a3b8",
+  conditioning: "#a3e635",
+  other: "#8b929c",
+};
+
 export const radii = { sm: 8, md: 10, lg: 14, xl: 18, pill: 999 };
 
 // Shared text styles so pages read as one system.
@@ -59,11 +73,11 @@ export const type = {
   tabular: { fontVariantNumeric: "tabular-nums" },
 };
 
-// The PR/lift accents used to be a rainbow; one neutral keeps numbers calm.
+// The Big 3 take their muscle group's color.
 export const liftColors = {
-  bench: colors.text,
-  squat: colors.text,
-  deadlift: colors.text,
+  bench: muscleColors.chest,
+  squat: muscleColors.legs,
+  deadlift: muscleColors.back,
 };
 
 // Days share the brand color; recovery days stay green.

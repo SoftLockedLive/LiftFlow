@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/router";
 import ConfirmDialog, { useDialogFocus } from "../components/ConfirmDialog";
+import MuscleBar, { MuscleDot } from "../components/MuscleBar";
+import { getLiftMuscleGroup } from "../lib/muscleGroups";
 import {
   deleteLiftFromWorkout,
   deleteWorkout,
@@ -16,7 +18,7 @@ import {
   getWorkoutItems,
   normalizeExerciseName,
 } from "../lib/workoutAnalytics";
-import { colors, radii, type } from "../lib/theme";
+import { colors, radii, tint, type } from "../lib/theme";
 import { formatVolume, formatWeight, fromInputValue, unitLabel, useUnits } from "../lib/units";
 
 export default function History() {
@@ -152,10 +154,24 @@ export default function History() {
       </header>
 
       <section style={statsGrid} aria-label="Totals">
-        <Stat label="Sessions" value={totals.sessions.toLocaleString()} hint="logged" />
-        <Stat label="Sets" value={totals.sets.toLocaleString()} hint="completed" />
+        <Stat
+          label="Sessions"
+          value={totals.sessions.toLocaleString()}
+          hint="logged"
+          color={colors.brand}
+          icon={ICONS.calendar}
+        />
+        <Stat
+          label="Sets"
+          value={totals.sets.toLocaleString()}
+          hint="completed"
+          color={colors.violet}
+          icon={ICONS.layers}
+        />
         <Stat
           label="Volume"
+          color={colors.success}
+          icon={ICONS.dumbbell}
           value={formatVolume(totals.volume, units, { unit: false })}
           hint={`${unitLabel(units)} lifted`}
         />
@@ -206,11 +222,12 @@ export default function History() {
                     style={sessionSummary}
                     aria-expanded={sessionOpen}
                   >
-                    <div style={{ minWidth: 0 }}>
+                    <div style={sessionInfo}>
                       <h3 style={sessionName}>{session.name}</h3>
                       <p style={metaLine}>
                         {formatDate(session.date)} · {session.sets} {session.sets === 1 ? "set" : "sets"}
                       </p>
+                      <MuscleBar lifts={session.allLifts} style={sessionBar} />
                     </div>
                     <span style={summaryRight}>
                       <span style={sessionVolume}>{formatVolume(session.volume, units)}</span>
@@ -228,12 +245,15 @@ export default function History() {
                           style={liftRow}
                           aria-label={`Edit ${getBaseExercise(lift)}`}
                         >
-                          <div style={{ minWidth: 0 }}>
-                            <strong style={liftName}>{getBaseExercise(lift)}</strong>
-                            <p style={setSummary}>
-                              {lift.variation ? `${lift.variation} · ` : ""}
-                              {summarizeSets(getLiftSets(lift), units) || "No sets logged"}
-                            </p>
+                          <div style={liftMain}>
+                            <MuscleDot color={getLiftMuscleGroup(lift).color} />
+                            <div style={{ minWidth: 0 }}>
+                              <strong style={liftName}>{getBaseExercise(lift)}</strong>
+                              <p style={setSummary}>
+                                {lift.variation ? `${lift.variation} · ` : ""}
+                                {summarizeSets(getLiftSets(lift), units) || "No sets logged"}
+                              </p>
+                            </div>
                           </div>
                           <span style={summaryRight}>
                             <span style={liftVolume}>{formatVolume(calculateLiftVolume(lift), units)}</span>
@@ -399,15 +419,48 @@ export default function History() {
   );
 }
 
-function Stat({ label, value, hint }) {
+function Stat({ label, value, hint, color, icon }) {
   return (
     <div style={statCell}>
-      <span style={type.meta}>{label}</span>
+      <span style={statLabel}>
+        <span style={{ ...iconChip, color, background: tint(color, 0.14) }}>
+          <svg
+            width="16"
+            height="16"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            {icon}
+          </svg>
+        </span>
+        <span style={type.meta}>{label}</span>
+      </span>
       <strong style={statValue}>{value}</strong>
       <span style={statHint}>{hint}</span>
     </div>
   );
 }
+
+const ICONS = {
+  calendar: (
+    <>
+      <rect x="3" y="4" width="18" height="18" rx="2" />
+      <path d="M16 2v4M8 2v4M3 10h18" />
+    </>
+  ),
+  layers: (
+    <>
+      <path d="m12 2 10 5-10 5L2 7Z" />
+      <path d="m2 17 10 5 10-5M2 12l10 5 10-5" />
+    </>
+  ),
+  dumbbell: <path d="M6.5 6.5v11M17.5 6.5v11M3 9.5v5M21 9.5v5M6.5 12h11" />,
+};
 
 function Chevron({ open }) {
   return (
@@ -523,6 +576,7 @@ function normalizeSessions(workouts) {
         date,
         name: workout?.focus || workout?.day || "Workout",
         lifts: lifts.map((lift, liftIndex) => ({ lift, index: liftIndex })),
+        allLifts: lifts,
         sets,
         volume,
       };
@@ -597,6 +651,23 @@ const statCell = {
   minWidth: 0,
 };
 
+const statLabel = {
+  display: "flex",
+  alignItems: "center",
+  gap: 8,
+  minWidth: 0,
+  marginBottom: 6,
+};
+
+const iconChip = {
+  width: 28,
+  height: 28,
+  borderRadius: radii.md,
+  display: "grid",
+  placeItems: "center",
+  flex: "0 0 auto",
+};
+
 const statValue = {
   ...type.number,
   color: colors.text,
@@ -653,6 +724,16 @@ const sessionSummary = {
   fontWeight: 400,
 };
 
+const sessionInfo = {
+  flex: 1,
+  minWidth: 0,
+};
+
+const sessionBar = {
+  maxWidth: 160,
+  marginTop: 8,
+};
+
 const sessionName = {
   margin: 0,
   color: colors.text,
@@ -692,6 +773,14 @@ const sessionDetails = {
   padding: "0 16px",
   background: colors.surfaceSoft,
   borderTop: `1px solid ${colors.borderSoft}`,
+};
+
+const liftMain = {
+  display: "flex",
+  alignItems: "center",
+  gap: 10,
+  flex: 1,
+  minWidth: 0,
 };
 
 const liftName = {
