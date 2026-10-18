@@ -657,7 +657,10 @@ export default function Workout() {
                       aria-expanded={coachDetailsOpen}
                     >
                       <div style={{ minWidth: 0 }}>
-                        <span style={coachLabel}>Coach</span>
+                        <span style={coachLabel}>
+                          Coach
+                          {coach.status === "deload" && <span style={deloadTag}>Deload</span>}
+                        </span>
                         <strong style={coachTitle}>{coach.headline}</strong>
                       </div>
                       <span style={coachBadge}>{coachDetailsOpen ? "Hide ramp" : "Show ramp"}</span>
@@ -1626,6 +1629,16 @@ const coachLabel = {
   display: "block",
   color: colors.brand,
   fontSize: 12,
+  fontWeight: 600,
+};
+
+const deloadTag = {
+  marginLeft: 8,
+  padding: "1px 7px",
+  borderRadius: radii.pill,
+  color: colors.warning,
+  background: tint(colors.warning, 0.14),
+  fontSize: 11,
   fontWeight: 600,
 };
 

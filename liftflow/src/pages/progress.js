@@ -5,10 +5,11 @@ import { getLiftMuscleGroup } from "../lib/muscleGroups";
 import { getProfile } from "../lib/profile";
 import { getManualPRs } from "../lib/manualPRs";
 import { buildPRRecords } from "../lib/prRecords";
+import { buildLiftTimeline, getLiftTrend } from "../lib/strength";
 import { getWorkouts } from "../lib/workoutStorage";
-import { buildProgressData } from "../lib/workoutAnalytics";
+import { buildProgressData, getBaseExercise, getWorkoutItems } from "../lib/workoutAnalytics";
 import { colors, liftColors, radii, tint, type } from "../lib/theme";
-import { formatVolume, formatWeight, unitLabel, useUnits } from "../lib/units";
+import { displayNumber, formatVolume, formatWeight, unitLabel, useUnits } from "../lib/units";
 
 export default function Progress() {
   const [workouts, setWorkouts] = useState([]);
@@ -42,13 +43,19 @@ export default function Progress() {
         <h1 style={type.pageTitle}>Progress</h1>
       </header>
 
-      <StrengthSection data={strengthDisplayData} goals={goals} trend={strengthTrend} units={units} />
+      <StrengthSection
+        data={strengthDisplayData}
+        goals={goals}
+        trend={strengthTrend}
+        units={units}
+        trends={<LiftTrends workouts={workouts} units={units} />}
+      />
     </div>
   );
 }
 
 // Goal and lift values are stored lb; `units` is the display unit.
-function StrengthSection({ data, goals, trend, units }) {
+function StrengthSection({ data, goals, trend, units, trends }) {
   const w = (lb) => formatWeight(lb, units, { unit: false });
   const label = unitLabel(units);
   const leadGoal = goals.find((goal) => goal.target > 0 && goal.label !== "Bodyweight") ||
@@ -90,6 +97,8 @@ function StrengthSection({ data, goals, trend, units }) {
           {leadGoal.target > 0 && <ProgressBar percent={leadGoal.percent} color={leadColor} />}
         </div>
       </section>
+
+      {trends}
 
       <section style={card}>
         <h2 style={type.sectionTitle}>Strength targets</h2>
@@ -134,6 +143,249 @@ function StrengthSection({ data, goals, trend, units }) {
       </section>
     </>
   );
+}
+
+// Lifts with weighted history, most-logged first (the Big 3 lead when present).
+const LIFT_TREND_LIMIT = 8;
+const CHART_SESSIONS = 16;
+const BIG_THREE = ["Bench Press", "Squat", "Deadlift"];
+
+function LiftTrends({ workouts, units }) {
+  const lifts = useMemo(() => buildTrendLifts(workouts), [workouts]);
+  const [chosen, setChosen] = useState("");
+  const [pointIndex, setPointIndex] = useState(null);
+  const selected = lifts.find((lift) => lift.exercise === chosen) || lifts[0];
+
+  if (!selected) {
+    return (
+      <section style={card}>
+        <h2 style={type.sectionTitle}>Lift trends</h2>
+        <EmptyState copy="Log a weighted lift and its estimated 1RM trend shows up here." />
+      </section>
+    );
+  }
+
+  const label = unitLabel(units);
+  const points = selected.timeline.filter((point) => point.e1rm > 0).slice(-CHART_SESSIONS);
+  const trend = getLiftTrend(selected.timeline);
+  const status = TREND_STATUS[trend.status];
+  const latest = points[points.length - 1];
+  const first = points[0];
+  const change = latest && first ? displayNumber(latest.e1rm - first.e1rm, units, 0) : 0;
+  const active = points[pointIndex ?? points.length - 1] || latest;
+  const color = selected.color;
+
+  function choose(exercise) {
+    setChosen(exercise);
+    setPointIndex(null);
+  }
+
+  return (
+    <section style={card}>
+      <div style={trendHeader}>
+        <h2 style={type.sectionTitle}>Lift trends</h2>
+        <span style={type.meta}>Estimated 1RM per session</span>
+      </div>
+
+      <div style={liftChips} role="group" aria-label="Lift">
+        {lifts.map((lift) => {
+          const on = lift.exercise === selected.exercise;
+          return (
+            <button
+              key={lift.exercise}
+              type="button"
+              aria-pressed={on}
+              onClick={() => choose(lift.exercise)}
+              style={{
+                ...liftChip,
+                ...(on
+                  ? { color: colors.text, borderColor: tint(lift.color, 0.5), background: tint(lift.color, 0.12) }
+                  : {}),
+              }}
+            >
+              <MuscleDot color={lift.color} size={7} />
+              {lift.exercise}
+            </button>
+          );
+        })}
+      </div>
+
+      {latest ? (
+        <>
+          <div style={trendSummary}>
+            <div style={{ minWidth: 0 }}>
+              <strong style={{ ...trendBig, color }}>
+                {displayNumber(latest.e1rm, units, 0)}
+                <span style={unit}> {label}</span>
+              </strong>
+              <span style={trendSub}>
+                {points.length > 1
+                  ? `${change > 0 ? "+" : ""}${change} ${label} over ${points.length} sessions`
+                  : "First session logged"}
+              </span>
+            </div>
+            <span style={{ ...statusPill, color: status.color, background: tint(status.color, 0.14) }}>
+              {trend.status === "stalled" ? `Stalled ${trend.stall.sessions} sessions` : status.label}
+            </span>
+          </div>
+
+          <TrendChart
+            points={points}
+            color={color}
+            units={units}
+            activeIndex={pointIndex ?? points.length - 1}
+            onSelect={setPointIndex}
+          />
+
+          {active && (
+            <p style={pointDetail}>
+              <span>{formatShortDate(active.date)}</span>
+              <span>
+                {displayNumber(active.bestSet.weight, units)} {label} × {active.bestSet.reps}
+              </span>
+              <span>
+                est. 1RM {displayNumber(active.e1rm, units, 0)} {label}
+              </span>
+              {active.deload && <span style={{ color: colors.warning }}>lighter session</span>}
+            </p>
+          )}
+
+          {trend.status === "stalled" && (
+            <p style={stallNote}>
+              No new best since {formatShortDate(trend.stall.best.date) || "a few sessions ago"}. The coach will suggest
+              one lighter session the next time it would hold or drop the weight.
+            </p>
+          )}
+        </>
+      ) : (
+        <EmptyState copy={`Log ${selected.exercise} with 12 reps or fewer to estimate a 1RM.`} />
+      )}
+    </section>
+  );
+}
+
+const TREND_STATUS = {
+  "new-best": { label: "New best", color: colors.success },
+  stalled: { label: "Stalled", color: colors.warning },
+  steady: { label: "Holding", color: colors.muted },
+  building: { label: "Building", color: colors.muted },
+};
+
+// The line and fill stretch to the box (non-scaling strokes); dots and labels are HTML so
+// they stay round and readable at any width.
+function TrendChart({ points, color, units, activeIndex, onSelect }) {
+  const values = points.map((point) => displayNumber(point.e1rm, units, 1));
+  const max = Math.max(...values);
+  const min = Math.min(...values);
+  const pad = Math.max((max - min) * 0.2, max * 0.02, 1);
+  const hi = max + pad;
+  const lo = Math.max(0, min - pad);
+  const x = (index) => (points.length === 1 ? 50 : (index / (points.length - 1)) * 100);
+  const y = (value) => (1 - (value - lo) / (hi - lo)) * 100;
+  const line = values.map((value, index) => `${index ? "L" : "M"}${x(index)},${y(value)}`).join(" ");
+  const area = `${line} L${x(values.length - 1)},100 L${x(0)},100 Z`;
+  const label = unitLabel(units);
+
+  return (
+    <div>
+      <div
+        style={chartBox}
+        role="img"
+        aria-label={`Estimated 1RM from ${Math.round(values[0])} to ${Math.round(values[values.length - 1])} ${label} over ${points.length} sessions`}
+      >
+        <svg viewBox="0 0 100 100" preserveAspectRatio="none" style={chartSvg} aria-hidden="true">
+          {[0, 50, 100].map((gridY) => (
+            <line
+              key={gridY}
+              x1="0"
+              x2="100"
+              y1={gridY}
+              y2={gridY}
+              stroke={colors.borderSoft}
+              strokeWidth="1"
+              vectorEffect="non-scaling-stroke"
+            />
+          ))}
+          {points.length > 1 && (
+            <>
+              <path d={area} fill={tint(color, 0.1)} />
+              <path
+                d={line}
+                fill="none"
+                stroke={color}
+                strokeWidth="2"
+                strokeLinejoin="round"
+                strokeLinecap="round"
+                vectorEffect="non-scaling-stroke"
+              />
+            </>
+          )}
+        </svg>
+        <span style={{ ...axisLabel, top: 0 }}>{Math.round(hi)}</span>
+        <span style={{ ...axisLabel, bottom: 0 }}>{Math.round(lo)}</span>
+        {points.map((point, index) => {
+          const active = index === activeIndex;
+          return (
+            <button
+              key={`${point.date}-${index}`}
+              type="button"
+              onClick={() => onSelect(index)}
+              aria-label={`${formatShortDate(point.date)}: est. 1RM ${Math.round(values[index])} ${label}`}
+              aria-pressed={active}
+              style={{ ...dotHit, left: `${x(index)}%`, top: `${y(values[index])}%` }}
+            >
+              <span
+                style={{
+                  ...dot,
+                  ...(active ? dotActive : {}),
+                  background: point.deload ? colors.surface : color,
+                  borderColor: point.deload ? colors.warning : active ? colors.text : color,
+                }}
+              />
+            </button>
+          );
+        })}
+      </div>
+      <div style={chartDates}>
+        <span>{formatShortDate(points[0].date)}</span>
+        {points.length > 1 && <span>{formatShortDate(points[points.length - 1].date)}</span>}
+      </div>
+    </div>
+  );
+}
+
+function buildTrendLifts(workouts) {
+  const counts = new Map();
+  const samples = new Map();
+  (Array.isArray(workouts) ? workouts : []).forEach((session) => {
+    getWorkoutItems(session).forEach((lift) => {
+      const exercise = getBaseExercise(lift);
+      if (!exercise || !lift.sets?.some?.((set) => Number(set?.weight) > 0 && Number(set?.reps) > 0)) return;
+      counts.set(exercise, (counts.get(exercise) || 0) + 1);
+      if (!samples.has(exercise)) samples.set(exercise, lift);
+    });
+  });
+
+  return [...counts.entries()]
+    .sort((a, b) => {
+      const bigA = BIG_THREE.indexOf(a[0]);
+      const bigB = BIG_THREE.indexOf(b[0]);
+      if (bigA !== -1 || bigB !== -1) return (bigA === -1 ? 9 : bigA) - (bigB === -1 ? 9 : bigB);
+      return b[1] - a[1];
+    })
+    .slice(0, LIFT_TREND_LIMIT)
+    .map(([exercise]) => ({
+      exercise,
+      color: getLiftMuscleGroup(samples.get(exercise)).color,
+      timeline: buildLiftTimeline(workouts, exercise),
+    }));
+}
+
+function formatShortDate(value) {
+  if (!value) return "";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  return new Intl.DateTimeFormat("en", { month: "short", day: "numeric" }).format(date);
 }
 
 function GoalRow({ goal, first, units }) {
@@ -361,3 +613,96 @@ const emptyState = {
   border: `1px solid ${colors.borderSoft}`,
   textAlign: "center",
 };
+
+const trendHeader = {
+  display: "flex",
+  justifyContent: "space-between",
+  alignItems: "baseline",
+  gap: 12,
+  flexWrap: "wrap",
+};
+const liftChips = { display: "flex", gap: 6, overflowX: "auto", margin: "12px -16px 0", padding: "0 16px 2px" };
+const liftChip = {
+  display: "inline-flex",
+  alignItems: "center",
+  gap: 6,
+  flex: "0 0 auto",
+  padding: "6px 10px",
+  borderRadius: radii.pill,
+  background: "transparent",
+  color: colors.muted,
+  fontSize: 13,
+  fontWeight: 550,
+  whiteSpace: "nowrap",
+};
+const trendSummary = {
+  display: "flex",
+  justifyContent: "space-between",
+  alignItems: "flex-start",
+  gap: 12,
+  marginTop: 14,
+};
+const trendBig = { ...type.number, display: "block", fontSize: 26, fontWeight: 650, lineHeight: 1.15 };
+const trendSub = { ...type.meta, ...type.number, display: "block", marginTop: 2 };
+const statusPill = {
+  flex: "0 0 auto",
+  padding: "3px 10px",
+  borderRadius: radii.pill,
+  fontSize: 12,
+  fontWeight: 600,
+  whiteSpace: "nowrap",
+};
+const chartBox = { position: "relative", height: 150, margin: "14px 4px 0 28px" };
+const chartSvg = { position: "absolute", inset: 0, width: "100%", height: "100%", overflow: "visible" };
+const axisLabel = {
+  position: "absolute",
+  left: -28,
+  width: 24,
+  textAlign: "right",
+  transform: "translateY(-50%)",
+  color: colors.mutedStrong,
+  fontSize: 11,
+  lineHeight: 1,
+  ...type.number,
+};
+const dotHit = {
+  position: "absolute",
+  width: 26,
+  height: 26,
+  padding: 0,
+  margin: 0,
+  border: 0,
+  borderRadius: radii.pill,
+  background: "transparent",
+  transform: "translate(-50%, -50%)",
+  display: "grid",
+  placeItems: "center",
+};
+const dot = {
+  width: 9,
+  height: 9,
+  borderRadius: radii.pill,
+  borderWidth: 2,
+  borderStyle: "solid",
+  boxSizing: "border-box",
+};
+const dotActive = { width: 13, height: 13 };
+const chartDates = {
+  display: "flex",
+  justifyContent: "space-between",
+  margin: "8px 4px 0 28px",
+  color: colors.mutedStrong,
+  fontSize: 11,
+};
+const pointDetail = {
+  ...type.meta,
+  ...type.number,
+  display: "flex",
+  flexWrap: "wrap",
+  gap: "4px 12px",
+  margin: "12px 0 0",
+  padding: "8px 10px",
+  borderRadius: radii.md,
+  background: colors.surfaceSoft,
+};
+const stallNote = { ...type.meta, margin: "10px 0 0" };

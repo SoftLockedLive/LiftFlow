@@ -6,11 +6,13 @@ import {
   getLoadProfile,
   getProgressionStep,
   getUnitLoads,
+  gridFloor,
   gridNearest,
   increaseLoad,
   roundWeight,
   toCoachWeight,
 } from "./loadProfiles";
+import { buildLiftTimeline, detectStall } from "./strength";
 import { displayNumber, getUnits, normalizeUnits, unitLabel } from "./units";
 
 // The coach works natively in the display unit: history (stored in lb) is converted
@@ -97,6 +99,31 @@ export function buildCoachRecommendation(lift, workouts = getWorkouts(), units =
   const plannedJump = getRecommendedJump(latestTopWeight, grade, increment, context, target, loadProfile);
   const workingWeight = recommendWorkingWeight(latestTopWeight, grade, increment, context, loadProfile, plannedJump);
   const direction = workingWeight > latestTopWeight ? "increase" : workingWeight < latestTopWeight ? "reduce" : "hold";
+  const deload =
+    direction === "increase" ? null : buildDeload(lift, workouts, baseExercise, latestTopWeight, loadProfile, units);
+  if (deload) {
+    return {
+      status: "deload",
+      headline: `${deload.weight} ${label}`,
+      detail: deload.detail,
+      warmups: buildWarmupRamp(deload.weight, target, loadProfile),
+      warmupLabel: "Ramp-up sets",
+      workingWeight: deload.weight,
+      latestTopWeight,
+      target,
+      grade,
+      increment,
+      jump: 0,
+      minimumLoad,
+      loadType: loadProfile.type,
+      units,
+      confidence: context.confidence,
+      contextNotes: context.notes,
+      stall: deload.stall,
+      workingSetPlan: "Same sets and reps, lighter. It should feel easy; that's the point.",
+      nextAction: buildNextAction(deload.weight, lift, label),
+    };
+  }
   // The actual change after snapping to a loadable weight, which is what the text reports.
   const jump = direction === "increase" ? roundWeight(workingWeight - latestTopWeight) : 0;
 
@@ -119,6 +146,24 @@ export function buildCoachRecommendation(lift, workouts = getWorkouts(), units =
     contextNotes: context.notes,
     workingSetPlan: "Flat sets by default. Adjust only if reps fall off or it is clearly too light.",
     nextAction: buildNextAction(workingWeight, lift, label),
+  };
+}
+
+// A lift that hasn't beaten its best estimated 1RM in several sessions gets one lighter
+// session (about 90% of the last top weight, on the grid) instead of another hold or drop.
+// The next session grades as a clean pass and the coach builds back up from there.
+function buildDeload(lift, workouts, baseExercise, latestTopWeight, loadProfile, units) {
+  const stall = detectStall(buildLiftTimeline(workouts, baseExercise));
+  if (!stall) return null;
+  const grid = getLoadGrid(loadProfile, units);
+  const weight = Math.max(loadProfile.minimumLoad, gridFloor(latestTopWeight * 0.9, grid));
+  if (!(weight < latestTopWeight)) return null;
+  const label = unitLabel(units);
+  const best = stall.best.bestSet;
+  return {
+    weight,
+    stall,
+    detail: `${lift.exercise || baseExercise} hasn't beaten its best (${displayNumber(best.weight, units)} ${label} × ${best.reps}, est. 1RM ${displayNumber(stall.best.e1rm, units, 0)} ${label}) in ${stall.sessions} sessions. Take one lighter session at ${weight} ${label}, about 90%, then build back up. A short step back usually breaks a stall faster than grinding the same weight.`,
   };
 }
 
