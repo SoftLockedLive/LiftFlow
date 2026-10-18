@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/router";
+import ConfirmDialog from "../components/ConfirmDialog";
 import { upsertCustomExercise } from "../lib/customExercises";
 import { getMuscleGroup } from "../lib/muscleGroups";
 import { getManualPRs } from "../lib/manualPRs";
@@ -31,6 +32,7 @@ export default function Workout() {
   const [restNow, setRestNow] = useState(0);
   const [restPreset, setRestPreset] = useState(90);
   const [finishMessage, setFinishMessage] = useState("");
+  const [finishCheck, setFinishCheck] = useState(null);
   const [addOpen, setAddOpen] = useState(false);
   const [addDraft, setAddDraft] = useState(createEmptyAddDraft());
   const [addSearch, setAddSearch] = useState("");
@@ -231,7 +233,30 @@ export default function Workout() {
     });
   }
 
+  // Finishing ends the session, so ask first: an accidental tap mid-workout shouldn't end it.
+  function requestFinish() {
+    const currentSession = getSafeSession(session);
+    const progress = program.map((lift) => ({
+      name: getPerformedExercise(lift, currentSession.__variations?.[lift.id]),
+      logged: getLoggedSets(currentSession[lift.id]).length,
+      planned: Number.parseInt(lift.sets, 10) || 0,
+    }));
+    const started = progress.filter((lift) => lift.logged > 0);
+    if (started.length === 0) {
+      setFinishMessage("Log at least one set before finishing. Your workout is still saved as a draft.");
+      return;
+    }
+    setFinishCheck({
+      sets: started.reduce((sum, lift) => sum + lift.logged, 0),
+      started: started.length,
+      total: progress.length,
+      skipped: progress.filter((lift) => lift.logged === 0).map((lift) => lift.name),
+      short: progress.filter((lift) => lift.logged > 0 && lift.logged < lift.planned).map((lift) => lift.name),
+    });
+  }
+
   function finishWorkout() {
+    setFinishCheck(null);
     const previousWorkouts = getWorkouts();
     const currentSession = getSafeSession(session);
     const completedWorkout = program
@@ -765,7 +790,7 @@ export default function Workout() {
       )}
 
       {!recovery && program.length > 0 && (
-        <button type="button" className="primary" onClick={finishWorkout} style={finishBtn}>
+        <button type="button" className="primary" onClick={requestFinish} style={finishBtn}>
           Finish workout
         </button>
       )}
@@ -774,6 +799,16 @@ export default function Workout() {
           {finishMessage}
         </p>
       )}
+
+      <ConfirmDialog
+        open={Boolean(finishCheck)}
+        title="Finish workout?"
+        message={finishCheck ? describeFinish(finishCheck) : ""}
+        confirmLabel="Finish workout"
+        cancelLabel="Keep logging"
+        onCancel={() => setFinishCheck(null)}
+        onConfirm={finishWorkout}
+      />
 
       {addOpen && (
         <div style={modalOverlay} onClick={() => setAddOpen(false)}>
@@ -1031,6 +1066,19 @@ function dayHasExercise(plan, day, exerciseKey) {
 }
 
 // Saved sets drop the draft-only typed text; `weight` is already lb.
+function describeFinish({ sets, started, total, skipped, short }) {
+  const parts = [`You logged ${sets} set${sets === 1 ? "" : "s"} across ${started} of ${total} exercises.`];
+  if (skipped.length)
+    parts.push(`${listNames(skipped)} ${skipped.length === 1 ? "has" : "have"} no sets and won't be saved.`);
+  if (short.length) parts.push(`${listNames(short)} ${short.length === 1 ? "is" : "are"} short of the planned sets.`);
+  return parts.join(" ");
+}
+
+function listNames(names) {
+  if (names.length <= 2) return names.join(" and ");
+  return `${names.slice(0, 2).join(", ")} and ${names.length - 2} more`;
+}
+
 function getLoggedSets(sets) {
   return (Array.isArray(sets) ? sets : [])
     .filter((set) => {
