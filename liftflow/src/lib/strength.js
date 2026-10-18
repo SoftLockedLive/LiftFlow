@@ -91,6 +91,31 @@ export function getLiftTrend(timeline) {
   return { status: latest.e1rm > earlierBest + 1e-6 ? "new-best" : "steady", stall: null };
 }
 
+// Rep PRs from a just-finished workout: per exercise, its best estimated-1RM set when that
+// beats every earlier session's, for lifts with history that didn't already set a weight PR
+// (`weightPrs`, from detectPRs). 215 x 10 after a 225 x 5 best is one.
+export function detectRepPRs(previousWorkouts, completedLifts, weightPrs = []) {
+  const skip = new Set((Array.isArray(weightPrs) ? weightPrs : []).map((pr) => pr.exercise));
+  const best = {};
+  (Array.isArray(completedLifts) ? completedLifts : []).forEach((lift) => {
+    const exercise = getBaseExercise(lift);
+    if (!exercise || skip.has(exercise)) return;
+    getLiftSets(lift).forEach((set) => {
+      const e1rm = estimateOneRepMax(set.weight, set.reps);
+      if (e1rm > (best[exercise]?.e1rm || 0)) {
+        best[exercise] = { exercise, weight: Number(set.weight), reps: Number(set.reps), e1rm };
+      }
+    });
+  });
+
+  return Object.values(best).flatMap((pr) => {
+    const earlier = buildLiftTimeline(previousWorkouts, pr.exercise).filter((point) => point.e1rm > 0);
+    if (earlier.length === 0) return [];
+    const previous = Math.max(...earlier.map((point) => point.e1rm));
+    return pr.e1rm > previous + 1e-6 ? [{ ...pr, previous }] : [];
+  });
+}
+
 // Epoch ms from a stored date (timestamp or date string); 0 when missing or invalid.
 function toTime(value) {
   if (!value) return 0;

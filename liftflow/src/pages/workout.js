@@ -12,6 +12,7 @@ import { getTodayName } from "../lib/today";
 import { getWorkouts, saveWorkout } from "../lib/workoutStorage";
 import { calculateSessionSummary, normalizeExerciseName } from "../lib/workoutAnalytics";
 import { buildCoachRecommendation, buildLiveSetRecommendation } from "../lib/coach";
+import { detectRepPRs } from "../lib/strength";
 import { getLoadProfile } from "../lib/loadProfiles";
 import { colors, dayColors, radii, tint, type } from "../lib/theme";
 import { fromDisplay, toInputValue, unitLabel, useUnits } from "../lib/units";
@@ -295,6 +296,7 @@ export default function Workout() {
 
     const workoutSummary = calculateSessionSummary(completedWorkout);
     const prs = detectPRs(previousWorkouts, completedWorkout, getManualPRs());
+    const repPrs = detectRepPRs(previousWorkouts, completedWorkout, prs);
 
     saveWorkout(completedWorkout, {
       day: selectedDay,
@@ -315,6 +317,7 @@ export default function Workout() {
       lifts: completedWorkout.length,
       ...workoutSummary,
       prs,
+      repPrs,
     });
     setPlan(getPlan());
     setWorkouts(getWorkouts());

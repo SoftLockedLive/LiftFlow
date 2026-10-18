@@ -3,7 +3,7 @@ import ConfirmDialog from "../components/ConfirmDialog";
 import { addNote, deleteNote, getNoteLevel, getNotes, NOTE_LEVELS, updateNote } from "../lib/notes";
 import { getPlan } from "../lib/plan";
 import { colors, radii, tint, type } from "../lib/theme";
-import { formatVolume, formatWeight, unitLabel, useUnits } from "../lib/units";
+import { displayNumber, formatVolume, formatWeight, unitLabel, useUnits } from "../lib/units";
 
 const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 const RECAP_KEY = "liftflow_last_workout_recap";
@@ -64,6 +64,8 @@ export default function Notes() {
   }
 
   const recapPrs = getRecapPrs(recap);
+  const repPrs = getRecapRepPrs(recap, recapPrs);
+  const prCount = recapPrs.length + repPrs.length;
 
   return (
     <div style={wrap}>
@@ -92,19 +94,26 @@ export default function Notes() {
               value={formatVolume(Number(recap.volume || 0), units, { unit: false })}
               unit={unitLabel(units)}
             />
-            <RecapStat
-              label="PRs"
-              value={recapPrs.length}
-              highlight={recapPrs.length > 0}
-              color={colors.accent}
-              icon={ICONS.trophy}
-            />
+            <RecapStat label="PRs" value={prCount} highlight={prCount > 0} color={colors.accent} icon={ICONS.trophy} />
           </div>
-          {recapPrs.length > 0 && (
+          {prCount > 0 && (
             <ul style={prList} aria-label="New PRs">
               {recapPrs.map((pr) => (
                 <li key={pr.exercise} style={prRow}>
                   <span style={prExercise}>{pr.exercise}</span>
+                  <span style={prSet}>
+                    <span style={prWeight}>{formatWeight(pr.weight, units)}</span> × {pr.reps}
+                  </span>
+                </li>
+              ))}
+              {repPrs.map((pr) => (
+                <li key={`rep-${pr.exercise}`} style={prRow}>
+                  <span style={prExercise}>
+                    {pr.exercise}
+                    <span style={repPrNote}>
+                      Rep PR · est. 1RM {displayNumber(pr.e1rm, units, 0)} {unitLabel(units)}
+                    </span>
+                  </span>
                   <span style={prSet}>
                     <span style={prWeight}>{formatWeight(pr.weight, units)}</span> × {pr.reps}
                   </span>
@@ -289,6 +298,14 @@ function getRecapPrs(recap) {
   return [...best.values()];
 }
 
+// Rep PRs (best estimated 1RM) for lifts that didn't also set a weight PR.
+function getRecapRepPrs(recap, weightPrs) {
+  const skip = new Set(weightPrs.map((pr) => pr.exercise));
+  return (Array.isArray(recap?.repPrs) ? recap.repPrs : []).filter(
+    (pr) => pr?.exercise && !skip.has(pr.exercise) && Number(pr.weight) > 0 && Number(pr.reps) > 0,
+  );
+}
+
 function getWorkoutRecap() {
   if (typeof window === "undefined") return null;
   try {
@@ -467,6 +484,12 @@ const prExercise = {
   color: colors.text,
   minWidth: 0,
   overflowWrap: "anywhere",
+};
+
+const repPrNote = {
+  display: "block",
+  color: colors.muted,
+  fontSize: 12,
 };
 
 const prSet = {

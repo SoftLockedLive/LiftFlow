@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { buildCoachRecommendation as C } from "../src/lib/coach.js";
 import {
   buildLiftTimeline,
+  detectRepPRs,
   detectStall,
   estimateOneRepMax,
   getLiftTrend,
@@ -172,5 +173,27 @@ describe("coach deload", () => {
     const light = history("Bench Press", "5", s(50, 5, 5, 5), s(50, 4, 4, 4), s(50, 4, 4, 4), s(50, 4, 4, 4));
     const coach = C(lift, light, "lbs");
     assert.equal(coach.workingWeight >= 45, true);
+  });
+});
+
+describe("rep PRs", () => {
+  const before = history("Bench Press", "5", s(225, 5, 5, 5));
+  const lifts = (sets) => [{ exercise: "Bench Press", sets }];
+
+  test("a lighter set with a better estimated 1RM is a rep PR", () => {
+    const [pr] = detectRepPRs(before, lifts(s(215, 10)));
+    assert.equal(pr.exercise, "Bench Press");
+    assert.deepEqual([pr.weight, pr.reps], [215, 10]);
+    assert.equal(pr.previous, 262.5);
+  });
+
+  test("no rep PR without beating the old estimate, without history, or alongside a weight PR", () => {
+    assert.deepEqual(detectRepPRs(before, lifts(s(215, 6))), []);
+    assert.deepEqual(detectRepPRs([], lifts(s(215, 10))), []);
+    assert.deepEqual(detectRepPRs(before, lifts(s(215, 10)), [{ exercise: "Bench Press" }]), []);
+  });
+
+  test("sets past 12 reps don't count", () => {
+    assert.deepEqual(detectRepPRs(before, lifts(s(200, 15))), []);
   });
 });
