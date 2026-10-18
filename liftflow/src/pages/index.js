@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/router";
 import MuscleBar, { MuscleDot } from "../components/MuscleBar";
 import { isOldSite } from "../components/MoveNotice";
+import WeekSummary from "../components/WeekSummary";
 import { arrivedWithTransfer } from "../lib/backup";
 import { getBigThree } from "../lib/bigThree";
 import { getManualPRs } from "../lib/manualPRs";
@@ -10,6 +11,7 @@ import { getProfile, saveProfile } from "../lib/profile";
 import { buildPlanFromTemplate, PROGRAM_TEMPLATES } from "../lib/programTemplates";
 import { buildPRMap, formatPR } from "../lib/prRecords";
 import { getTodayName } from "../lib/today";
+import { buildWeeklySummary } from "../lib/weeklySummary";
 import { getWorkouts } from "../lib/workoutStorage";
 import {
   calculateLiftVolume,
@@ -90,6 +92,8 @@ export default function Home() {
   const recentSessions = useMemo(() => buildRecentSessions(workouts).slice(0, 5), [workouts]);
   const prs = useMemo(() => buildPRMap(workouts, manualPrs), [workouts, manualPrs]);
   const bigThree = useMemo(() => getBigThree(workouts, manualPrs), [workouts, manualPrs]);
+  const weekSummary = useMemo(() => buildWeeklySummary(workouts), [workouts]);
+  const plannedDays = week.filter((day) => day.lifts.length > 0 && !day.recovery).length;
   const units = useUnits();
   const firstName = String(profile.name || "")
     .trim()
@@ -212,6 +216,8 @@ export default function Home() {
           {flowHasPlan ? (flowItem?.isToday ? "Start workout" : `Open ${flowItem.day}`) : "Build program"}
         </button>
       </section>
+
+      <WeekSummary summary={weekSummary} plannedDays={plannedDays} units={units} />
 
       <section style={card} aria-label="Big 3">
         <div style={bigThreeHeader}>
