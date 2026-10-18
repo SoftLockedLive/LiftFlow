@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
+    "postbuild": "node scripts/precache.mjs",
     "start": "next start",
     "lint": "eslint",
     "test": "node --test --import ./test/setup/register.mjs \"test/**/*.test.mjs\"",
