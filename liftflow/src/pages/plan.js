@@ -1391,6 +1391,7 @@ function PreviewDay({ dayName, config, onUseDay, useLabel = "Use this day" }) {
 
 const wrap = {
   display: "grid",
+  gridTemplateColumns: "minmax(0, 1fr)",
   gap: 16,
 };
 

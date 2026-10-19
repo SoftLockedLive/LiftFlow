@@ -571,6 +571,7 @@ function formatDate(date) {
 
 const homeWrap = {
   display: "grid",
+  gridTemplateColumns: "minmax(0, 1fr)",
   gap: 16,
 };
 

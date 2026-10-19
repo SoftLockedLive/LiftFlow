@@ -428,6 +428,7 @@ function SelectField({ label, children, ...props }) {
 
 const wrap = {
   display: "grid",
+  gridTemplateColumns: "minmax(0, 1fr)",
   gap: 16,
 };
 

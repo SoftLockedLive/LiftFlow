@@ -546,7 +546,8 @@ function buildTrend(sessions, units) {
   return { label: "Steady", color: colors.muted, copy: "Recent total workout volume is holding steady.", source };
 }
 
-const wrap = { display: "grid", gap: 16 };
+// minmax(0, 1fr): a wide child (the lift chip row) scrolls instead of widening the page.
+const wrap = { display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 16 };
 const pageHeader = { display: "grid", gap: 6, padding: "8px 0 4px" };
 const card = {
   border: `1px solid ${colors.border}`,

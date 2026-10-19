@@ -71,6 +71,17 @@ export default function Workout() {
     restAlert.schedule(restPreset);
   }
 
+  // The timer bar's Plates button starts from the first barbell lift's coach weight.
+  function openPlates() {
+    const barbell = program.find((lift) => getLoadProfile(lift).type === "barbell");
+    const coach = barbell?.coachRecommendation;
+    setPlateFor({
+      exercise: barbell?.exercise || "Barbell",
+      weight: coach?.workingWeight || 0,
+      bar: coach && coach.units === units ? coach.minimumLoad : 0,
+    });
+  }
+
   function resetRest() {
     setRestEndsAt(0);
     restAlert.cancel();
@@ -538,6 +549,9 @@ export default function Workout() {
                 style={{ ...alertBtn, ...(restAlert.enabled ? alertBtnOn : {}) }}
               >
                 <BellIcon off={!restAlert.enabled} />
+              </button>
+              <button type="button" onClick={openPlates} style={platesBtn}>
+                Plates
               </button>
             </div>
             <div style={timerActions}>
@@ -1333,6 +1347,7 @@ const wrap = {
   maxWidth: 760,
   margin: "0 auto",
   display: "grid",
+  gridTemplateColumns: "minmax(0, 1fr)",
   gap: 16,
 };
 
@@ -1357,19 +1372,18 @@ const addWorkoutBtn = {
   fontSize: 13,
 };
 
+// All seven days fit in one row at phone width.
 const dayRow = {
-  display: "flex",
-  overflowX: "auto",
-  gap: 6,
+  display: "grid",
+  gridTemplateColumns: "repeat(7, minmax(0, 1fr))",
+  gap: 4,
   margin: "-4px 0 0",
-  paddingBottom: 2,
 };
 
 const dayBtn = {
-  flex: "0 0 auto",
-  minWidth: 52,
+  minWidth: 0,
   minHeight: 34,
-  padding: "6px 12px",
+  padding: "6px 0",
   borderRadius: radii.pill,
   background: colors.surfaceRaised,
   color: colors.muted,
@@ -1533,9 +1547,23 @@ const timerCard = {
 };
 
 const timerReadout = {
+  flex: "1 1 auto",
   display: "flex",
   alignItems: "baseline",
   gap: 10,
+};
+
+const platesBtn = {
+  alignSelf: "center",
+  marginLeft: "auto",
+  minHeight: 30,
+  padding: "4px 12px",
+  borderRadius: radii.pill,
+  background: "transparent",
+  borderColor: tint(colors.brand, 0.3),
+  color: colors.brand,
+  fontSize: 13,
+  fontWeight: 550,
 };
 
 const timerLabel = {
