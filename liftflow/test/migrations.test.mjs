@@ -2,6 +2,7 @@ import { beforeEach, describe, test } from "node:test";
 import assert from "node:assert/strict";
 import * as LP from "../src/lib/loadProfiles.js";
 import { getPlan, getSavedSplits } from "../src/lib/plan.js";
+import { isTemplateCue } from "../src/lib/programTemplates.js";
 import { getCustomExercises } from "../src/lib/customExercises.js";
 import { getManualPRs } from "../src/lib/manualPRs.js";
 import { buildPRMap } from "../src/lib/prRecords.js";
@@ -103,6 +104,8 @@ describe("load-types-v1 migration", () => {
       "load-types-v1:custom_exercises",
       "load-types-v1:plan",
       "load-types-v1:saved_splits",
+      "template-cues-v1:plan",
+      "template-cues-v1:saved_splits",
     ]);
   });
 
@@ -130,11 +133,11 @@ describe("load-types-v1 migration", () => {
     assert.equal(LP.repairPlanLoadProfiles(once), once);
   });
 
-  test("already-correct plan: only the flag is written", () => {
+  test("already-correct plan: only the flags are written", () => {
     seed("liftflow_plan", { monday: [day[6], day[4]] });
     const stop = countWrites();
     getPlan();
-    assert.equal(stop(), 1);
+    assert.equal(stop(), 2);
   });
 
   test("corrupt JSON doesn't throw", () => {
@@ -145,7 +148,47 @@ describe("load-types-v1 migration", () => {
   test("flags from other migrations are preserved", () => {
     seed(LP.MIGRATIONS_KEY, ["other"]);
     getPlan();
-    assert.deepEqual(stored(LP.MIGRATIONS_KEY), ["other", "load-types-v1:plan"]);
+    assert.deepEqual(stored(LP.MIGRATIONS_KEY), ["other", "load-types-v1:plan", "template-cues-v1:plan"]);
+  });
+});
+
+describe("template-cues-v1 migration", () => {
+  const old = "Primary lift. Rest 2-3 minutes between working sets.";
+  const lift = (id, note) => ({
+    id,
+    exercise: "Bench Press",
+    loadType: "barbell",
+    minimumLoad: 45,
+    note,
+    stretches: note,
+  });
+
+  test("old Peytonium notes become warm-up cues; edited and other notes stay", () => {
+    seed("liftflow_plan", {
+      Monday: [lift("a", old), lift("b", "Pause the first rep"), lift("c", "")],
+      __meta: { Monday: { name: "Upper" } },
+    });
+    const p = getPlan();
+    assert.deepEqual(
+      p.Monday.map((l) => [l.note, l.stretches]),
+      [
+        ["Band pull-aparts, shoulder circles", "Band pull-aparts, shoulder circles"],
+        ["Pause the first rep", "Pause the first rep"],
+        ["", ""],
+      ],
+    );
+    assert.deepEqual(p.__meta, { Monday: { name: "Upper" } });
+  });
+
+  test("saved splits are updated too", () => {
+    seed("liftflow_saved_splits", [{ id: "s1", name: "Mine", plan: { Monday: [lift("a", old)] } }]);
+    assert.equal(getSavedSplits()[0].plan.Monday[0].note, "Band pull-aparts, shoulder circles");
+  });
+
+  test("the new cues read as template warm-ups", () => {
+    seed("liftflow_plan", { Monday: [lift("a", old)] });
+    assert.equal(isTemplateCue(getPlan().Monday[0].note), true);
+    assert.equal(isTemplateCue(old), false);
   });
 });
 

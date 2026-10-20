@@ -222,25 +222,18 @@ export const PROGRAM_TEMPLATES = [
   {
     id: "peyto-split",
     name: "Peytonium ULPPL",
-    summary:
-      "Five-day ULPPL powerbuilding split built around bench, squat, and deadlift with 55-minute lifting sessions.",
+    summary: "Upper/lower, then push/pull/legs, plus an accessory day.",
     days: {
       Monday: day(
         "Upper",
         [
-          lift("Bench Press", "chest", "4", "4-6", "Primary lift. Rest 2-3 minutes between working sets."),
-          lift("Chest-Supported Row", "back", "3", "6-10", "Controlled reps. Drive elbows back."),
-          lift("Lat Pulldown", "back", "3", "6-10", "Drive elbows down. Control the eccentric."),
-          lift("Incline Bench Press", "chest", "2", "8-12", "Controlled stretch and strong press."),
-          lift("Lateral Raise", "shoulders", "2-3", "10-15", "Superset with Bayesian Curl. Control the weight."),
-          lift("Bayesian Curl", "arms", "3", "8-12", "Superset with Lateral Raise. Full stretch at the bottom."),
-          lift(
-            "Triceps Extension",
-            "arms",
-            "3",
-            "8-12",
-            "Superset with Lateral Raise/Bayesian Curl. Keep elbows controlled.",
-          ),
+          lift("Bench Press", "chest", "4", "4-6", "Band pull-aparts, shoulder circles"),
+          lift("Chest-Supported Row", "back", "3", "6-10", "Lat stretch, light rows"),
+          lift("Lat Pulldown", "back", "3", "6-10", "Scap pull-downs"),
+          lift("Incline Bench Press", "chest", "2", "8-12", "Light incline sets"),
+          lift("Lateral Raise", "shoulders", "2-3", "10-15", "Shoulder circles"),
+          lift("Bayesian Curl", "arms", "3", "8-12", "Biceps stretch, light curls"),
+          lift("Triceps Extension", "arms", "3", "8-12", "Elbow circles"),
         ],
         [
           warmup("Easy row", "time", "3 min"),
@@ -253,12 +246,12 @@ export const PROGRAM_TEMPLATES = [
       Tuesday: day(
         "Lower",
         [
-          lift("Back Squat", "legs", "3", "4-6", "Primary lift. Brace hard and use consistent depth."),
-          lift("Hip Abduction", "legs", "2", "12", "Superset with Hip Adduction. Controlled range, no momentum."),
-          lift("Hip Adduction", "legs", "2", "12", "Superset with Hip Abduction. Controlled squeeze."),
-          lift("Leg Curl", "legs", "3", "8-12", "Superset with Leg Extension. Slow eccentric."),
-          lift("Leg Extension", "legs", "3", "8-12", "Superset with Leg Curl. Hard contraction."),
-          lift("Calf Raise", "legs", "3", "8-15", "Full stretch and controlled squeeze."),
+          lift("Back Squat", "legs", "3", "4-6", "Hip flexor stretch, bodyweight squats"),
+          lift("Hip Abduction", "legs", "2", "12", "Hip circles"),
+          lift("Hip Adduction", "legs", "2", "12", "Groin stretch"),
+          lift("Leg Curl", "legs", "3", "8-12", "Light hamstring curls"),
+          lift("Leg Extension", "legs", "3", "8-12", "Light leg extensions"),
+          lift("Calf Raise", "legs", "3", "8-15", "Ankle rocks"),
         ],
         [
           warmup("Easy bike or incline walk", "time", "3-5 min"),
@@ -271,13 +264,13 @@ export const PROGRAM_TEMPLATES = [
       Wednesday: day(
         "Push",
         [
-          lift("Bench Press", "chest", "3", "6-8", "Primary lift. Controlled reps with strong drive."),
-          lift("Seated Overhead Press", "shoulders", "2", "8-12", "Superset with Incline Bench Press."),
-          lift("Incline Bench Press", "chest", "2", "8-12", "Superset with Seated Overhead Press."),
-          lift("Pec Deck", "chest", "3", "10-15", "Controlled stretch and squeeze."),
-          lift("Lateral Raise", "shoulders", "3", "10-15", "Superset with Overhead Triceps Extension."),
-          lift("Overhead Triceps Extension", "arms", "3", "8-12", "Superset with Lateral Raise."),
-          lift("Triceps Pressdown", "arms", "2", "10-15", "Controlled lockout and eccentric."),
+          lift("Bench Press", "chest", "3", "6-8", "Band pull-aparts, shoulder circles"),
+          lift("Seated Overhead Press", "shoulders", "2", "8-12", "Wall slides, light presses"),
+          lift("Incline Bench Press", "chest", "2", "8-12", "Light incline sets"),
+          lift("Pec Deck", "chest", "3", "10-15", "Light flys"),
+          lift("Lateral Raise", "shoulders", "3", "10-15", "Shoulder circles"),
+          lift("Overhead Triceps Extension", "arms", "3", "8-12", "Triceps stretch"),
+          lift("Triceps Pressdown", "arms", "2", "10-15", "Elbow circles"),
         ],
         [
           warmup("Easy row", "time", "3 min"),
@@ -290,12 +283,12 @@ export const PROGRAM_TEMPLATES = [
       Thursday: day(
         "Pull",
         [
-          lift("Deadlift", "back", "3", "3-5", "Primary lift. Take the slack out of the bar and brace hard."),
-          lift("Lat Pulldown", "back", "3", "6-10", "Drive elbows down. Control the eccentric."),
-          lift("Chest-Supported Row", "back", "3", "8-12", "Keep torso supported and pull elbows back."),
-          lift("Face Pull", "shoulders", "3", "10-15", "Superset with Bayesian Curl. Pull toward eye level."),
-          lift("Bayesian Curl", "arms", "3", "8-12", "Superset with Face Pull. Full stretch at the bottom."),
-          lift("Preacher Hammer Curl", "arms", "3", "8-12", "Controlled reps. Avoid swinging."),
+          lift("Deadlift", "back", "3", "3-5", "Hip hinge drill, hamstring sweeps"),
+          lift("Lat Pulldown", "back", "3", "6-10", "Scap pull-downs"),
+          lift("Chest-Supported Row", "back", "3", "8-12", "Lat stretch, light rows"),
+          lift("Face Pull", "shoulders", "3", "10-15", "Band pull-aparts"),
+          lift("Bayesian Curl", "arms", "3", "8-12", "Biceps stretch, light curls"),
+          lift("Preacher Hammer Curl", "arms", "3", "8-12", "Wrist circles"),
         ],
         [
           warmup("Easy row", "time", "3 min"),
@@ -308,13 +301,13 @@ export const PROGRAM_TEMPLATES = [
       Friday: day(
         "Legs",
         [
-          lift("Hack Squat", "legs", "3", "6-8", "Primary lift. Full range with controlled eccentric."),
-          lift("Hip Thrust", "legs", "3", "8-12", "Full lockout and controlled lowering."),
-          lift("Hip Abduction", "legs", "2", "12", "Superset with Hip Adduction. Controlled range."),
-          lift("Hip Adduction", "legs", "2", "12", "Superset with Hip Abduction. Controlled squeeze."),
-          lift("Leg Curl", "legs", "3", "8-12", "Superset with Leg Extension. Slow eccentric."),
-          lift("Leg Extension", "legs", "2", "10-15", "Superset with Leg Curl. Hard contraction."),
-          lift("Calf Raise", "legs", "3", "8-15", "Full stretch and controlled squeeze."),
+          lift("Hack Squat", "legs", "3", "6-8", "Ankle rocks, bodyweight squats"),
+          lift("Hip Thrust", "legs", "3", "8-12", "Glute bridges"),
+          lift("Hip Abduction", "legs", "2", "12", "Hip circles"),
+          lift("Hip Adduction", "legs", "2", "12", "Groin stretch"),
+          lift("Leg Curl", "legs", "3", "8-12", "Light hamstring curls"),
+          lift("Leg Extension", "legs", "2", "10-15", "Light leg extensions"),
+          lift("Calf Raise", "legs", "3", "8-15", "Ankle rocks"),
         ],
         [
           warmup("Easy bike or incline walk", "time", "3-5 min"),
@@ -327,24 +320,12 @@ export const PROGRAM_TEMPLATES = [
       Saturday: day(
         "Extra Time",
         [
-          lift("Cable Crunch", "core", "3", "10-15", "Controlled reps. Focus on curling your torso with your abs."),
-          lift("Hanging Leg Raise", "core", "3", "8-15", "Control the movement. Avoid swinging."),
-          lift(
-            "Neck Flexion",
-            "neck",
-            "2",
-            "12-20",
-            "Controlled reps. Use light resistance and a comfortable range of motion.",
-          ),
-          lift(
-            "Neck Extension",
-            "neck",
-            "2",
-            "12-20",
-            "Controlled reps. Use light resistance and avoid forcing the range of motion.",
-          ),
-          lift("Wrist Curl", "arms", "2", "10-15", "Controlled reps. Don't rush the eccentric."),
-          lift("Reverse Wrist Curl", "arms", "2", "10-15", "Light weight and controlled movement."),
+          lift("Cable Crunch", "core", "3", "10-15", "Cat-cow"),
+          lift("Hanging Leg Raise", "core", "3", "8-15", "Dead hang"),
+          lift("Neck Flexion", "neck", "2", "12-20", "Neck circles"),
+          lift("Neck Extension", "neck", "2", "12-20", "Chin tucks"),
+          lift("Wrist Curl", "arms", "2", "10-15", "Wrist circles"),
+          lift("Reverse Wrist Curl", "arms", "2", "10-15", "Forearm stretch"),
         ],
         [
           warmup("Easy incline walk", "time", "3-5 min"),
@@ -582,6 +563,67 @@ const TEMPLATE_CUES = new Set(
 
 export function isTemplateCue(note) {
   return TEMPLATE_CUES.has(String(note || "").trim());
+}
+
+// Peytonium ULPPL's lift notes used to be coaching cues ("Primary lift. Rest 2-3 minutes..."), shown
+// under a "Warm-up:" label like every template note. They're warm-up cues now, like the other
+// programs; plans built from the old version get the new cue in place of each old one (lib/plan).
+const RETIRED_CUES = new Map([
+  ["Primary lift. Rest 2-3 minutes between working sets.", "Band pull-aparts, shoulder circles"],
+  ["Controlled reps. Drive elbows back.", "Lat stretch, light rows"],
+  ["Drive elbows down. Control the eccentric.", "Scap pull-downs"],
+  ["Controlled stretch and strong press.", "Light incline sets"],
+  ["Superset with Bayesian Curl. Control the weight.", "Shoulder circles"],
+  ["Superset with Lateral Raise. Full stretch at the bottom.", "Biceps stretch, light curls"],
+  ["Superset with Lateral Raise/Bayesian Curl. Keep elbows controlled.", "Elbow circles"],
+  ["Primary lift. Brace hard and use consistent depth.", "Hip flexor stretch, bodyweight squats"],
+  ["Superset with Hip Adduction. Controlled range, no momentum.", "Hip circles"],
+  ["Superset with Hip Abduction. Controlled squeeze.", "Groin stretch"],
+  ["Superset with Leg Extension. Slow eccentric.", "Light hamstring curls"],
+  ["Superset with Leg Curl. Hard contraction.", "Light leg extensions"],
+  ["Full stretch and controlled squeeze.", "Ankle rocks"],
+  ["Primary lift. Controlled reps with strong drive.", "Band pull-aparts, shoulder circles"],
+  ["Superset with Incline Bench Press.", "Wall slides, light presses"],
+  ["Superset with Seated Overhead Press.", "Light incline sets"],
+  ["Controlled stretch and squeeze.", "Light flys"],
+  ["Superset with Overhead Triceps Extension.", "Shoulder circles"],
+  ["Superset with Lateral Raise.", "Triceps stretch"],
+  ["Controlled lockout and eccentric.", "Elbow circles"],
+  ["Primary lift. Take the slack out of the bar and brace hard.", "Hip hinge drill, hamstring sweeps"],
+  ["Keep torso supported and pull elbows back.", "Lat stretch, light rows"],
+  ["Superset with Bayesian Curl. Pull toward eye level.", "Band pull-aparts"],
+  ["Superset with Face Pull. Full stretch at the bottom.", "Biceps stretch, light curls"],
+  ["Controlled reps. Avoid swinging.", "Wrist circles"],
+  ["Primary lift. Full range with controlled eccentric.", "Ankle rocks, bodyweight squats"],
+  ["Full lockout and controlled lowering.", "Glute bridges"],
+  ["Superset with Hip Adduction. Controlled range.", "Hip circles"],
+  ["Controlled reps. Focus on curling your torso with your abs.", "Cat-cow"],
+  ["Control the movement. Avoid swinging.", "Dead hang"],
+  ["Controlled reps. Use light resistance and a comfortable range of motion.", "Neck circles"],
+  ["Controlled reps. Use light resistance and avoid forcing the range of motion.", "Chin tucks"],
+  ["Controlled reps. Don't rush the eccentric.", "Wrist circles"],
+  ["Light weight and controlled movement.", "Forearm stretch"],
+]);
+
+// The plan with any retired template cue swapped for its replacement, or the same plan if none.
+export function replaceRetiredCues(plan) {
+  if (!plan || typeof plan !== "object" || Array.isArray(plan)) return plan;
+  let changed = false;
+  const next = {};
+  Object.entries(plan).forEach(([key, lifts]) => {
+    if (key.startsWith("__") || !Array.isArray(lifts)) {
+      next[key] = lifts;
+      return;
+    }
+    next[key] = lifts.map((lift) => {
+      // An edited note never matches: only the template's exact text is replaced.
+      const cue = RETIRED_CUES.get(String(lift?.note || lift?.stretches || "").trim());
+      if (!cue) return lift;
+      changed = true;
+      return { ...lift, note: cue, stretches: cue };
+    });
+  });
+  return changed ? next : plan;
 }
 
 export function buildPlanFromTemplate(templateId) {

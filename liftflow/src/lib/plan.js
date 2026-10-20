@@ -1,25 +1,34 @@
 import { migrateStoredJson, repairPlanLoadProfiles, runStorageMigration } from "./loadProfiles";
+import { replaceRetiredCues } from "./programTemplates";
 
 const STORAGE_KEY = "liftflow_plan";
 const SAVED_SPLITS_KEY = "liftflow_saved_splits";
 
 // One-time repair of loadType/minimumLoad written by older inference (see repairStoredLoadProfile).
+// Then swaps the old Peytonium coaching notes for warm-up cues (see replaceRetiredCues).
 function migratePlanStorage() {
   runStorageMigration("load-types-v1:plan", () => migrateStoredJson(STORAGE_KEY, repairPlanLoadProfiles));
+  runStorageMigration("template-cues-v1:plan", () => migrateStoredJson(STORAGE_KEY, replaceRetiredCues));
 }
 
 function migrateSavedSplitStorage() {
   runStorageMigration("load-types-v1:saved_splits", () =>
-    migrateStoredJson(SAVED_SPLITS_KEY, (splits) => {
-      if (!Array.isArray(splits)) return splits;
-      const next = splits.map((split) => {
-        if (!split || typeof split !== "object") return split;
-        const plan = repairPlanLoadProfiles(split.plan);
-        return plan === split.plan ? split : { ...split, plan };
-      });
-      return next.some((split, index) => split !== splits[index]) ? next : splits;
-    }),
+    migrateStoredJson(SAVED_SPLITS_KEY, (splits) => mapSplitPlans(splits, repairPlanLoadProfiles)),
   );
+  runStorageMigration("template-cues-v1:saved_splits", () =>
+    migrateStoredJson(SAVED_SPLITS_KEY, (splits) => mapSplitPlans(splits, replaceRetiredCues)),
+  );
+}
+
+// `transform` over each saved split's plan, keeping the same array when nothing changed.
+function mapSplitPlans(splits, transform) {
+  if (!Array.isArray(splits)) return splits;
+  const next = splits.map((split) => {
+    if (!split || typeof split !== "object") return split;
+    const plan = transform(split.plan);
+    return plan === split.plan ? split : { ...split, plan };
+  });
+  return next.some((split, index) => split !== splits[index]) ? next : splits;
 }
 
 /**
