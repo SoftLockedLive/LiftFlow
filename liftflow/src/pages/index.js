@@ -33,6 +33,9 @@ export default function Home() {
   const [workouts, setWorkouts] = useState([]);
   const [manualPrs, setManualPrs] = useState([]);
   const [profile, setProfile] = useState({});
+  // The page is prerendered without the profile; hold the greeting until it loads so it
+  // doesn't flash "Ready to train?" before the user's name.
+  const [profileLoaded, setProfileLoaded] = useState(false);
   const [plan, setPlan] = useState({});
   const [today, setToday] = useState("Monday");
   const [dateLabel, setDateLabel] = useState("");
@@ -51,6 +54,7 @@ export default function Home() {
       setWorkouts(getWorkouts());
       setManualPrs(getManualPRs());
       setProfile(getProfile());
+      setProfileLoaded(true);
       const savedPlan = getPlan();
       setPlan(savedPlan);
       const currentDay = getTodayName();
@@ -127,7 +131,9 @@ export default function Home() {
     <div style={homeWrap}>
       <header style={pageHeader}>
         <p style={{ ...type.eyebrow, color: colors.brand }}>{dateLabel || " "}</p>
-        <h1 style={type.pageTitle}>{firstName ? `Hey, ${firstName}` : "Ready to train?"}</h1>
+        <h1 style={type.pageTitle}>
+          {!profileLoaded ? "\u00a0" : firstName ? `Hey, ${firstName}` : "Ready to train?"}
+        </h1>
       </header>
 
       {resumeDraft && (
@@ -195,22 +201,7 @@ export default function Home() {
             {flowItem.recovery.notes && <span>{flowItem.recovery.notes}</span>}
           </div>
         ) : flowItem?.lifts?.length > 0 ? (
-          <ol style={flowList}>
-            {flowItem.lifts.map((lift, index) => (
-              <li key={lift.id || lift.exercise} style={{ ...flowLiftRow, ...(index === 0 ? { borderTop: 0 } : {}) }}>
-                <div style={flowLiftMain}>
-                  <MuscleDot color={getLiftMuscleGroup(lift).color} />
-                  <div style={{ minWidth: 0 }}>
-                    <strong style={flowLiftName}>{lift.exercise}</strong>
-                    <p style={flowLiftMeta}>
-                      {lift.sets || "--"} × {lift.reps || "--"}
-                    </p>
-                  </div>
-                </div>
-                <span style={flowLiftPr}>{getLiftPR(lift, prs, units)}</span>
-              </li>
-            ))}
-          </ol>
+          <FlowLiftList key={flowItem.day} lifts={flowItem.lifts} prs={prs} units={units} />
         ) : (
           <div style={flowRecovery}>
             <span>Nothing scheduled. Rest up, or add lifts to this day in your program.</span>
@@ -424,6 +415,39 @@ export default function Home() {
         </div>
       )}
     </div>
+  );
+}
+
+// The day's lifts scroll inside the card so a long workout doesn't push the rest of Home down.
+// The bottom fades while there's more to scroll, since scrollbars are hidden app-wide.
+function FlowLiftList({ lifts, prs, units }) {
+  const [moreBelow, setMoreBelow] = useState(false);
+
+  function measure(node) {
+    if (node) setMoreBelow(node.scrollHeight - node.scrollTop - node.clientHeight > 4);
+  }
+
+  return (
+    <ol
+      ref={measure}
+      onScroll={(event) => measure(event.currentTarget)}
+      style={{ ...flowList, ...(moreBelow ? flowListFade : {}) }}
+    >
+      {lifts.map((lift, index) => (
+        <li key={lift.id || lift.exercise} style={{ ...flowLiftRow, ...(index === 0 ? { borderTop: 0 } : {}) }}>
+          <div style={flowLiftMain}>
+            <MuscleDot color={getLiftMuscleGroup(lift).color} />
+            <div style={{ minWidth: 0 }}>
+              <strong style={flowLiftName}>{lift.exercise}</strong>
+              <p style={flowLiftMeta}>
+                {lift.sets || "--"} × {lift.reps || "--"}
+              </p>
+            </div>
+          </div>
+          <span style={flowLiftPr}>{getLiftPR(lift, prs, units)}</span>
+        </li>
+      ))}
+    </ol>
   );
 }
 
@@ -683,8 +707,17 @@ const flowList = {
   margin: 0,
   padding: 0,
   display: "grid",
+  // About four and a half rows, so the cut-off row hints that the list scrolls.
+  maxHeight: 290,
+  overflowY: "auto",
+  overscrollBehavior: "contain",
   borderTop: `1px solid ${colors.borderSoft}`,
   borderBottom: `1px solid ${colors.borderSoft}`,
+};
+
+const flowListFade = {
+  maskImage: "linear-gradient(to bottom, #000 calc(100% - 48px), transparent)",
+  WebkitMaskImage: "linear-gradient(to bottom, #000 calc(100% - 48px), transparent)",
 };
 
 const flowLiftRow = {

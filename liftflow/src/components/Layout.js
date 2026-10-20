@@ -22,7 +22,7 @@ const SECONDARY_TABS = [
 
 export default function Layout({ children }) {
   const router = useRouter();
-  const [profile, setProfile] = useState({});
+  const [profile, setProfile] = useState(null);
   const [moreOpen, setMoreOpen] = useState(false);
 
   useEffect(() => {
@@ -119,7 +119,8 @@ export default function Layout({ children }) {
         </nav>
 
         <button type="button" onClick={() => navigateTab("/profile")} style={profileButton} aria-label="Open profile">
-          {profile.photo ? (
+          {/* Empty until the profile loads, so prerendered "ME" doesn't flash before real initials. */}
+          {!profile ? null : profile.photo ? (
             <span style={{ ...avatarImage, backgroundImage: `url(${profile.photo})` }} />
           ) : (
             getInitials(profile.name)
