@@ -102,13 +102,22 @@ describe("legacy and malformed sessions", () => {
 });
 
 describe("detectPRs", () => {
-  test("PR once per exercise, heaviest set, first workout", () => {
+  test("a lift's first log is its baseline, not a PR", () => {
+    const sets = benchLift([
+      [135, 8],
+      [185, 5],
+      [225, 3],
+    ]);
+    assert.deepEqual(detectPRs([], [sets], []), []);
+  });
+
+  test("PR once per exercise, heaviest set", () => {
     const prs = detectPRs(
-      [],
+      [benchAt(now - DAY, 200)],
       [
         benchLift([
           [135, 8],
-          [185, 5],
+          [205, 5],
           [225, 3],
         ]),
       ],

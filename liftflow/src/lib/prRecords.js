@@ -88,7 +88,8 @@ function beats(weight, reps, record) {
 }
 
 // PRs set in a just-finished workout: per exercise, its best set if it beats the record as it
-// stood before this workout (logged history plus manual PRs).
+// stood before this workout (logged history plus manual PRs). A lift with no record yet has
+// nothing to beat, so its first log isn't a PR.
 export function detectPRs(previousWorkouts, completedLifts, manualPrs = getManualPRs()) {
   const before = buildPRMap(previousWorkouts, manualPrs);
   const best = {};
@@ -99,7 +100,8 @@ export function detectPRs(previousWorkouts, completedLifts, manualPrs = getManua
       const weight = Number(set.weight || 0);
       const reps = Number(set.reps || 0);
       if (!exercise || weight <= 0 || reps <= 0) return;
-      if (before[exercise] && !beats(weight, reps, before[exercise])) return;
+      // The first time a lift is logged sets its baseline; a PR has to beat something.
+      if (!before[exercise] || !beats(weight, reps, before[exercise])) return;
       if (best[exercise] && !beats(weight, reps, best[exercise])) return;
       best[exercise] = {
         exercise,
