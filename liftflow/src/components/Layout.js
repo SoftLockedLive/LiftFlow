@@ -283,7 +283,7 @@ const moreMenuStyle = {
   padding: 6,
   display: "grid",
   gap: 2,
-  boxShadow: "0 16px 40px rgba(0, 0, 0, 0.5)",
+  boxShadow: `0 16px 40px ${colors.shadow}`,
 };
 
 const moreItem = {

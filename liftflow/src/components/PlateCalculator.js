@@ -146,7 +146,7 @@ const overlay = {
   position: "fixed",
   inset: 0,
   zIndex: 230,
-  background: "rgba(0, 0, 0, 0.7)",
+  background: colors.overlay,
   display: "flex",
   alignItems: "center",
   justifyContent: "center",
@@ -163,7 +163,7 @@ const panel = {
   border: `1px solid ${colors.border}`,
   borderRadius: radii.xl,
   background: colors.surface,
-  boxShadow: "0 24px 60px rgba(0, 0, 0, 0.5)",
+  boxShadow: `0 24px 60px ${colors.shadow}`,
   outline: "none",
 };
 
@@ -207,7 +207,14 @@ const picture = {
 };
 const sleeveEnd = { flex: "0 0 auto", width: 18, height: 10, borderRadius: 3, background: "#4b5563" };
 const collar = { flex: "0 0 auto", width: 8, height: 26, borderRadius: 3, background: "#6b7280" };
-const plateBlock = { flex: "0 0 auto", width: 14, maxHeight: "88%", borderRadius: 4 };
+// The faint edge keeps the light plates visible on the light theme.
+const plateBlock = {
+  flex: "0 0 auto",
+  width: 14,
+  maxHeight: "88%",
+  borderRadius: 4,
+  boxShadow: "inset 0 0 0 1px rgba(0, 0, 0, 0.14)",
+};
 const sleeve = { flex: "1 1 auto", minWidth: 16, height: 8, borderRadius: 3, background: "#6b7280" };
 const summary = { display: "grid", gap: 4, minHeight: 24 };
 const summaryMain = { ...type.number, color: colors.text, fontSize: 17, fontWeight: 650 };
@@ -215,4 +222,4 @@ const muted = { ...type.meta };
 const warn = { ...type.meta, color: colors.warning };
 const legend = { display: "flex", flexWrap: "wrap", gap: "6px 12px" };
 const legendItem = { ...type.meta, ...type.number, display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12 };
-const legendSwatch = { width: 10, height: 10, borderRadius: 3 };
+const legendSwatch = { width: 10, height: 10, borderRadius: 3, boxShadow: "inset 0 0 0 1px rgba(0, 0, 0, 0.14)" };

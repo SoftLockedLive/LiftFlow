@@ -1,11 +1,13 @@
 const KEY = "liftflow_notes";
 
+// Colors live in styles/globals.css so each theme can keep them readable.
+
 export const NOTE_LEVELS = [
-  { id: "rough", label: "Rough", emoji: "💀", color: "#ff6b2c", aliases: ["bad"] },
-  { id: "okay", label: "Okay", emoji: "😮‍💨", color: "#f7f7f2" },
-  { id: "solid", label: "Solid", emoji: "💪🏼", color: "#32cfff", aliases: ["good"] },
-  { id: "great", label: "Great", emoji: "🔥", color: "#32df76" },
-  { id: "pr", label: "PR Day", emoji: "⚡", color: "#e4ff2f" },
+  { id: "rough", label: "Rough", emoji: "💀", color: "var(--lf-note-rough)", aliases: ["bad"] },
+  { id: "okay", label: "Okay", emoji: "😮‍💨", color: "var(--lf-note-okay)" },
+  { id: "solid", label: "Solid", emoji: "💪🏼", color: "var(--lf-note-solid)", aliases: ["good"] },
+  { id: "great", label: "Great", emoji: "🔥", color: "var(--lf-note-great)" },
+  { id: "pr", label: "PR Day", emoji: "⚡", color: "var(--lf-note-pr)" },
 ];
 
 export function getNotes() {

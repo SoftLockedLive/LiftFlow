@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { Geist } from "next/font/google";
+import ColorModeManager from "../components/ColorMode";
 import ErrorBoundary from "../components/ErrorBoundary";
 import Layout from "../components/Layout";
 import "../styles/globals.css";
@@ -25,6 +26,7 @@ export default function App({ Component, pageProps }) {
         <Layout>
           <Component {...pageProps} />
         </Layout>
+        <ColorModeManager />
       </ErrorBoundary>
     </>
   );

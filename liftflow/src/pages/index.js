@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/router";
+import { ColorModeChoices } from "../components/ColorMode";
 import MuscleBar, { MuscleDot } from "../components/MuscleBar";
-import { isOldSite } from "../components/MoveNotice";
 import WeekSummary from "../components/WeekSummary";
-import { arrivedWithTransfer } from "../lib/backup";
 import { getBigThree } from "../lib/bigThree";
+import { applyColorMode, getColorMode, resolveColorMode, saveColorMode } from "../lib/colorMode";
 import { getManualPRs } from "../lib/manualPRs";
+import { ONBOARDING_KEY, shouldShowOnboarding } from "../lib/onboarding";
 import { getPlan, savePlan } from "../lib/plan";
 import { getProfile, saveProfile } from "../lib/profile";
 import { buildPlanFromTemplate, PROGRAM_TEMPLATES } from "../lib/programTemplates";
@@ -25,7 +26,6 @@ import { colors, dayColors, liftColors, radii, tint, type } from "../lib/theme";
 import { formatVolume, formatWeight, fromInputValue, unitLabel, useUnits } from "../lib/units";
 
 const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
-const ONBOARDING_KEY = "liftflow_onboarding_complete";
 const DRAFT_KEY = "liftflow_workout_drafts";
 
 export default function Home() {
@@ -43,6 +43,8 @@ export default function Home() {
   const [resumeDraft, setResumeDraft] = useState(null);
   const [onboardingOpen, setOnboardingOpen] = useState(false);
   const [onboardingDraft, setOnboardingDraft] = useState(createOnboardingDraft());
+  // New users pick a theme here instead of in a second welcome dialog (see components/ColorMode.js).
+  const [askColorMode, setAskColorMode] = useState(false);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -58,15 +60,23 @@ export default function Home() {
       );
       setFlowIndex(Math.max(0, DAYS.indexOf(currentDay)));
       setResumeDraft(getResumeDraftDay(savedPlan));
-      // Skip first-run setup on the old site (people should move instead) and for someone
-      // arriving with a move link, who is bringing their data; MoveNotice handles both.
-      if (!arrivedWithTransfer && !isOldSite()) {
-        setOnboardingOpen(shouldShowOnboarding(savedPlan, getWorkouts(), getProfile()));
+      if (shouldShowOnboarding()) {
+        setOnboardingOpen(true);
+        setAskColorMode(getColorMode() === null);
+        // Start on what the device prefers, which is also what's on screen.
+        setOnboardingDraft((draft) => ({ ...draft, colorMode: resolveColorMode(null) }));
       }
     }, 0);
 
     return () => window.clearTimeout(timer);
   }, []);
+
+  // The theme shown when setup closes is the one the user keeps, however they close it.
+  function keepColorMode() {
+    if (!askColorMode) return;
+    saveColorMode(onboardingDraft.colorMode);
+    setAskColorMode(false);
+  }
 
   const week = useMemo(
     () =>
@@ -316,7 +326,13 @@ export default function Home() {
       </section>
 
       {onboardingOpen && (
-        <div style={modalOverlay} onClick={() => setOnboardingOpen(false)}>
+        <div
+          style={modalOverlay}
+          onClick={() => {
+            keepColorMode();
+            setOnboardingOpen(false);
+          }}
+        >
           <section
             style={modalPanel}
             onClick={(event) => event.stopPropagation()}
@@ -334,7 +350,10 @@ export default function Home() {
               <button
                 type="button"
                 className="ghost"
-                onClick={() => skipOnboarding(setOnboardingOpen)}
+                onClick={() => {
+                  keepColorMode();
+                  skipOnboarding(setOnboardingOpen);
+                }}
                 style={closeBtn}
                 aria-label="Skip setup"
               >
@@ -342,6 +361,18 @@ export default function Home() {
               </button>
             </div>
             <div style={modalBody}>
+              {askColorMode && (
+                <div style={field}>
+                  <span style={fieldLabel}>Appearance</span>
+                  <ColorModeChoices
+                    value={onboardingDraft.colorMode}
+                    onChange={(colorMode) => {
+                      setOnboardingDraft({ ...onboardingDraft, colorMode });
+                      applyColorMode(colorMode);
+                    }}
+                  />
+                </div>
+              )}
               <label style={field}>
                 <span style={fieldLabel}>Bodyweight ({unitLabel(units)})</span>
                 <input
@@ -380,6 +411,7 @@ export default function Home() {
                 type="button"
                 className="primary"
                 onClick={() => {
+                  keepColorMode();
                   completeOnboarding(onboardingDraft, setPlan, setOnboardingOpen, units);
                   setProfile(getProfile());
                 }}
@@ -418,16 +450,8 @@ function createOnboardingDraft() {
     bodyweight: "",
     goal: "strength",
     templateId: "upper-lower-4",
+    colorMode: "dark",
   };
-}
-
-function shouldShowOnboarding(plan, workouts, profile) {
-  if (typeof window === "undefined") return false;
-  if (localStorage.getItem(ONBOARDING_KEY) === "true") return false;
-  const hasPlan = DAYS.some((day) => Array.isArray(plan?.[day]) && plan[day].length > 0);
-  const hasWorkouts = Array.isArray(workouts) && workouts.length > 0;
-  const hasProfile = Boolean(profile?.bodyweight || profile?.weight || profile?.name);
-  return !hasPlan && !hasWorkouts && !hasProfile;
 }
 
 function completeOnboarding(draft, setPlan, setOnboardingOpen, units) {
@@ -869,7 +893,7 @@ const modalOverlay = {
   position: "fixed",
   inset: 0,
   zIndex: 230,
-  background: "rgba(0, 0, 0, 0.7)",
+  background: colors.overlay,
   display: "flex",
   alignItems: "center",
   justifyContent: "center",
@@ -883,7 +907,7 @@ const modalPanel = {
   border: `1px solid ${colors.border}`,
   borderRadius: radii.xl,
   background: colors.surface,
-  boxShadow: "0 24px 60px rgba(0, 0, 0, 0.5)",
+  boxShadow: `0 24px 60px ${colors.shadow}`,
 };
 
 const modalHeader = {

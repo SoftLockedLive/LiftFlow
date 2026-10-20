@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { ColorModeSetting } from "../components/ColorMode";
 import ConfirmDialog from "../components/ConfirmDialog";
 import { downloadBackup, importBackup, STORAGE_PREFIX } from "../lib/backup";
 import { colors, radii, tint, type } from "../lib/theme";
@@ -61,6 +62,16 @@ export default function Settings() {
           {status}
         </div>
       )}
+
+      <section style={card}>
+        <div>
+          <SectionTitle color={colors.violet} icon={<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z" />}>
+            Appearance
+          </SectionTitle>
+          <p style={copy}>Choose dark or light, or pick System to follow your device. Saved on this device only.</p>
+        </div>
+        <ColorModeSetting />
+      </section>
 
       <section style={card}>
         <div>

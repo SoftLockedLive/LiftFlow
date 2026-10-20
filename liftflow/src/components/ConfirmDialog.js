@@ -106,7 +106,7 @@ const overlay = {
   position: "fixed",
   inset: 0,
   zIndex: 200,
-  background: "rgba(0, 0, 0, 0.7)",
+  background: colors.overlay,
   display: "flex",
   alignItems: "center",
   justifyContent: "center",
@@ -119,7 +119,7 @@ const dialog = {
   borderRadius: radii.xl,
   background: colors.surface,
   padding: 20,
-  boxShadow: "0 24px 60px rgba(0, 0, 0, 0.5)",
+  boxShadow: `0 24px 60px ${colors.shadow}`,
   outline: "none",
 };
 

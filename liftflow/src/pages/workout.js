@@ -2016,7 +2016,7 @@ const modalOverlay = {
   position: "fixed",
   inset: 0,
   zIndex: 230,
-  background: "rgba(0, 0, 0, 0.7)",
+  background: colors.overlay,
   display: "flex",
   alignItems: "center",
   justifyContent: "center",
@@ -2030,7 +2030,7 @@ const modalPanel = {
   border: `1px solid ${colors.border}`,
   borderRadius: radii.xl,
   background: colors.surface,
-  boxShadow: "0 24px 60px rgba(0, 0, 0, 0.5)",
+  boxShadow: `0 24px 60px ${colors.shadow}`,
 };
 
 const modalHeader = {

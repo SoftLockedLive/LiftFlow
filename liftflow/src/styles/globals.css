@@ -3,22 +3,100 @@
   -webkit-tap-highlight-color: transparent;
 }
 
-/* Keep in sync with lib/theme.js */
+/* Color tokens, read by lib/theme.js. Dark is the default; the script in pages/_document.js sets
+   data-theme="light" on <html> before first paint when the user picked light. */
 :root {
   --lf-bg: #0a0b0d;
   --lf-surface: #131518;
   --lf-surface-soft: #0f1113;
   --lf-surface-raised: #1a1d21;
+  --lf-surface-deep: #08090b;
   --lf-border: #262a30;
   --lf-border-soft: #1d2025;
+  --lf-border-hover: #353a42;
   --lf-text: #f2f4f7;
   --lf-text-soft: #c9ced6;
   --lf-muted: #8b929c;
-  --lf-brand: #3db8f5;
+  --lf-muted-strong: #5d636c;
   --lf-inverse: #06121a;
+  --lf-brand: #3db8f5;
+  --lf-brand-hover: #5ec6f7;
+  --lf-accent: #f5c518;
+  --lf-success: #3ecf8e;
+  --lf-warning: #f5a524;
   --lf-danger: #f26d6d;
+  --lf-violet: #a78bfa;
+  --lf-blue: #60a5fa;
+  --lf-overlay: rgba(0, 0, 0, 0.7);
+  --lf-shadow: rgba(0, 0, 0, 0.5);
+  --lf-tabbar-bg: rgba(10, 11, 13, 0.92);
+  --lf-glow-brand: 10%;
+  --lf-glow-violet: 7%;
+
+  --lf-muscle-chest: #fb7185;
+  --lf-muscle-back: #818cf8;
+  --lf-muscle-legs: #34d399;
+  --lf-muscle-shoulders: #fb923c;
+  --lf-muscle-arms: #e879f9;
+  --lf-muscle-core: #2dd4bf;
+  --lf-muscle-neck: #94a3b8;
+  --lf-muscle-conditioning: #a3e635;
+
+  --lf-note-rough: #ff6b2c;
+  --lf-note-okay: #f7f7f2;
+  --lf-note-solid: #32cfff;
+  --lf-note-great: #32df76;
+  --lf-note-pr: #e4ff2f;
+
   --lf-tabbar-height: 64px;
   color-scheme: dark;
+}
+
+/* Light theme: the same roles, darkened where the color carries text so it stays readable on white. */
+:root[data-theme="light"] {
+  --lf-bg: #f4f5f7;
+  --lf-surface: #ffffff;
+  --lf-surface-soft: #f8f9fa;
+  --lf-surface-raised: #eef0f3;
+  --lf-surface-deep: #e9ecef;
+  --lf-border: #dadee4;
+  --lf-border-soft: #e6e9ed;
+  --lf-border-hover: #c3c9d1;
+  --lf-text: #111418;
+  --lf-text-soft: #363c45;
+  --lf-muted: #666e79;
+  --lf-muted-strong: #8f969f;
+  --lf-inverse: #ffffff;
+  --lf-brand: #0a7fc2;
+  --lf-brand-hover: #0870ac;
+  --lf-accent: #a37800;
+  --lf-success: #13855a;
+  --lf-warning: #b45f00;
+  --lf-danger: #d03838;
+  --lf-violet: #7457d8;
+  --lf-blue: #2f6fd0;
+  --lf-overlay: rgba(17, 20, 24, 0.4);
+  --lf-shadow: rgba(17, 20, 24, 0.14);
+  --lf-tabbar-bg: rgba(255, 255, 255, 0.9);
+  --lf-glow-brand: 8%;
+  --lf-glow-violet: 5%;
+
+  --lf-muscle-chest: #e11d48;
+  --lf-muscle-back: #4f46e5;
+  --lf-muscle-legs: #059669;
+  --lf-muscle-shoulders: #ea580c;
+  --lf-muscle-arms: #c026d3;
+  --lf-muscle-core: #0d9488;
+  --lf-muscle-neck: #64748b;
+  --lf-muscle-conditioning: #65a30d;
+
+  --lf-note-rough: #e04e12;
+  --lf-note-okay: #666e79;
+  --lf-note-solid: #0a8fc7;
+  --lf-note-great: #16a34a;
+  --lf-note-pr: #9a8a00;
+
+  color-scheme: light;
 }
 
 html,
@@ -27,8 +105,17 @@ body {
   padding: 0;
   /* Soft ambient light from the logo's colors at the top of the page. */
   background:
-    radial-gradient(1200px 520px at 15% -10%, rgba(61, 184, 245, 0.1), transparent 60%),
-    radial-gradient(900px 480px at 100% 0%, rgba(167, 139, 250, 0.07), transparent 60%), var(--lf-bg);
+    radial-gradient(
+      1200px 520px at 15% -10%,
+      color-mix(in srgb, var(--lf-brand) var(--lf-glow-brand), transparent),
+      transparent 60%
+    ),
+    radial-gradient(
+      900px 480px at 100% 0%,
+      color-mix(in srgb, var(--lf-violet) var(--lf-glow-violet), transparent),
+      transparent 60%
+    ),
+    var(--lf-bg);
   color: var(--lf-text);
   font-family:
     var(--font-sans),
@@ -56,7 +143,7 @@ a {
 }
 
 ::selection {
-  background: rgba(61, 184, 245, 0.3);
+  background: color-mix(in srgb, var(--lf-brand) 30%, transparent);
 }
 
 h1,
@@ -86,7 +173,7 @@ button {
 }
 
 button:hover {
-  border-color: #353a42;
+  border-color: var(--lf-border-hover);
 }
 
 button:active {
@@ -111,8 +198,8 @@ button.primary {
 }
 
 button.primary:hover {
-  background: #5ec6f7;
-  border-color: #5ec6f7;
+  background: var(--lf-brand-hover);
+  border-color: var(--lf-brand-hover);
 }
 
 button.ghost {
@@ -128,12 +215,12 @@ button.ghost:hover {
 
 button.danger {
   background: transparent;
-  border-color: rgba(242, 109, 109, 0.35);
+  border-color: color-mix(in srgb, var(--lf-danger) 35%, transparent);
   color: var(--lf-danger);
 }
 
 button.danger:hover {
-  background: rgba(242, 109, 109, 0.1);
+  background: color-mix(in srgb, var(--lf-danger) 10%, transparent);
 }
 
 input,
@@ -155,7 +242,7 @@ textarea {
 
 input::placeholder,
 textarea::placeholder {
-  color: #5d636c;
+  color: var(--lf-muted-strong);
   font-weight: 400;
 }
 
@@ -163,7 +250,7 @@ input:focus,
 select:focus,
 textarea:focus {
   border-color: var(--lf-brand);
-  box-shadow: 0 0 0 3px rgba(61, 184, 245, 0.18);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--lf-brand) 18%, transparent);
   outline: none;
 }
 
@@ -294,7 +381,7 @@ textarea:focus {
     z-index: 80;
     height: calc(var(--lf-tabbar-height) + env(safe-area-inset-bottom));
     padding-bottom: env(safe-area-inset-bottom);
-    background: rgba(10, 11, 13, 0.92);
+    background: var(--lf-tabbar-bg);
     backdrop-filter: blur(16px);
     -webkit-backdrop-filter: blur(16px);
     border-top: 1px solid var(--lf-border-soft);

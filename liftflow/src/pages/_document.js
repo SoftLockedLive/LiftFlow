@@ -1,4 +1,5 @@
 import { Html, Head, Main, NextScript } from "next/document";
+import { colorModeScript } from "../lib/colorMode";
 
 export default function Document() {
   return (
@@ -15,6 +16,8 @@ export default function Document() {
         <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
         <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
         <link rel="manifest" href="/manifest.webmanifest" />
+        {/* Sets data-theme on <html> before first paint; see lib/colorMode.js. */}
+        <script dangerouslySetInnerHTML={{ __html: colorModeScript }} />
       </Head>
       <body className="antialiased">
         <Main />
