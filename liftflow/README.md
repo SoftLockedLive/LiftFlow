@@ -11,13 +11,13 @@ devices with Settings → Export Data / Import Data.
 
 ```bash
 npm install
-npm run dev     # http://localhost:3000
+npm run dev     # http://localhost:3100
 npm run lint
 npm run build   # static site in out/
 npm run format  # Prettier (VS Code also formats on save)
 ```
 
-To test on a phone on the same Wi-Fi: `npm run dev -- -H 0.0.0.0`, then open `http://<this PC's IP>:3000`.
+To test on a phone on the same Wi-Fi: `npm run dev -- -H 0.0.0.0`, then open `http://<this PC's IP>:3100`.
 
 Because this is a static export, server-only Next.js features (API routes, `getServerSideProps`,
 `redirects` in next.config, image optimization) will fail the build.
