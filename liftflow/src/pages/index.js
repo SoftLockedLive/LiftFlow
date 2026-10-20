@@ -6,6 +6,7 @@ import MuscleBar, { MuscleDot } from "../components/MuscleBar";
 import WeekSummary from "../components/WeekSummary";
 import WorkoutRecap, { getWorkoutRecap } from "../components/WorkoutRecap";
 import { getBigThree } from "../lib/bigThree";
+import { SUPPORT_EMAIL } from "../lib/feedback";
 import { applyColorMode, getColorMode, resolveColorMode, saveColorMode } from "../lib/colorMode";
 import { getManualPRs } from "../lib/manualPRs";
 import { ONBOARDING_KEY, shouldShowOnboarding } from "../lib/onboarding";
@@ -500,6 +501,13 @@ export default function Home() {
               >
                 Finish setup
               </button>
+              <p style={supportNote}>
+                Found a bug or have a question? Email{" "}
+                <a href={`mailto:${SUPPORT_EMAIL}`} style={supportLink}>
+                  {SUPPORT_EMAIL}
+                </a>
+                . It&apos;s also in Settings.
+              </p>
             </div>
           </section>
         </div>
@@ -584,9 +592,9 @@ function createOnboardingDraft() {
   };
 }
 
-// Days with lifts or a planned recovery session.
+// Days with lifts. Rest and recovery days don't count toward "days/wk".
 function countTrainingDays(template) {
-  return Object.values(template.days || {}).filter((config) => config?.lifts?.length > 0 || config?.recovery).length;
+  return Object.values(template.days || {}).filter((config) => config?.lifts?.length > 0).length;
 }
 
 function completeOnboarding(draft, setPlan, setOnboardingOpen) {
@@ -1145,6 +1153,19 @@ const fullButton = {
   width: "100%",
   padding: "12px 16px",
   marginTop: 4,
+};
+
+const supportNote = {
+  ...type.meta,
+  fontSize: 12.5,
+  margin: 0,
+  textAlign: "center",
+};
+
+const supportLink = {
+  color: colors.brand,
+  fontWeight: 550,
+  overflowWrap: "anywhere",
 };
 
 const flowLiftMain = {
