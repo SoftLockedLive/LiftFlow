@@ -12,7 +12,14 @@ import {
   roundWeight,
   toCoachWeight,
 } from "./loadProfiles";
-import { buildLiftTimeline, detectStall, estimateOneRepMax, getTrendOverride, markOffSessions } from "./strength";
+import {
+  buildLiftTimeline,
+  detectStall,
+  E1RM_MAX_REPS,
+  estimateOneRepMax,
+  getTrendOverride,
+  markOffSessions,
+} from "./strength";
 import { displayNumber, getUnits, normalizeUnits, unitLabel } from "./units";
 
 // The coach works natively in the display unit: history (stored in lb) is converted
@@ -91,12 +98,48 @@ export function buildCoachRecommendation(lift, workouts = getWorkouts(), units =
   }
 
   // Off sessions (marked "don't count", or weaker after extra same-muscle work) don't steer the
-  // coach; it works from the latest session that counts.
-  const latest = history.find((entry) => !entry.skipped) || history[0];
-  const skippedLatest = history[0] !== latest ? history[0] : null;
+  // coach; it works from the latest session that counts. A lift trained on two days with
+  // different rep ranges (heavy Monday bench, lighter Wednesday) works from the latest session
+  // at this rep range, so one day's weights don't steer the other's.
+  const counted = history.filter((entry) => !entry.skipped);
+  const latest = counted.find((entry) => sameRepTarget(entry.target, target)) || counted[0] || history[0];
+  // An off session newer than `latest` at its rep range: the one the coach would have used.
+  const skippedLatest =
+    history
+      .slice(0, history.indexOf(latest))
+      .find((entry) => entry.skipped && sameRepTarget(entry.target, latest.target)) || null;
   const latestSets = latest.sets;
   const latestTopWeight = Math.max(...latestSets.map((set) => Number(set.weight || 0)), 0);
   const context = buildHistoryContext(latest, target, skippedLatest);
+
+  // Nothing at this rep range yet, only at another: start from the same estimated strength.
+  const rangeWeight =
+    latest.targetLabel && !sameRepTarget(latest.target, target)
+      ? estimateForRepTarget(latestSets, target, loadProfile)
+      : 0;
+  if (rangeWeight > 0) {
+    const best = getBestSet(latestSets);
+    return {
+      status: "estimated",
+      headline: `${rangeWeight} ${label}`,
+      summary: `Estimated from your ${latest.targetLabel} rep sets`,
+      detail: `Last time was ${roundWeight(best.weight)} ${label} × ${best.reps} for ${latest.targetLabel} reps. About the same effort for ${formatTarget(target)} reps is ${rangeWeight} ${label}. Once you log it, the coach progresses this rep range from there.`,
+      skippedLatest: describeSkipped(skippedLatest),
+      warmups: buildWarmupRamp(rangeWeight, target, loadProfile),
+      warmupLabel: "Ramp-up sets",
+      workingWeight: rangeWeight,
+      latestTopWeight,
+      target,
+      increment,
+      minimumLoad,
+      loadType: loadProfile.type,
+      units,
+      confidence: "medium",
+      contextNotes: context.notes,
+      workingSetPlan: "Use flat sets. Adjust down if bar speed or form drops early.",
+      nextAction: buildNextAction(rangeWeight, lift, label),
+    };
+  }
   const setCount = parseSetCount(lift.sets);
   const grade = gradeLatestSession(latestSets, latestTopWeight, target, setCount);
 
@@ -533,6 +576,21 @@ function buildHistoryContext(latest, currentTarget, skippedLatest = null) {
 
 function sameRepTarget(a, b) {
   return Number(a?.min || 0) === Number(b?.min || 0) && Number(a?.max || 0) === Number(b?.max || 0);
+}
+
+// The weight for the top of `target` at the sets' best estimated 1RM, rounded down to a loadable
+// weight, or 0 when there's no estimate (bodyweight sets, or reps past what the formula covers).
+function estimateForRepTarget(sets, target, loadProfile) {
+  const e1rm = Math.max(0, ...sets.map((set) => estimateOneRepMax(set.weight, set.reps)));
+  if (!(e1rm > 0) || target.max > E1RM_MAX_REPS) return 0;
+  const weight = target.max <= 1 ? e1rm : e1rm / (1 + target.max / 30);
+  return Math.max(loadProfile.minimumLoad, gridFloor(weight, getLoadGrid(loadProfile, loadProfile.units)));
+}
+
+function getBestSet(sets) {
+  return sets.reduce((best, set) =>
+    estimateOneRepMax(set.weight, set.reps) > estimateOneRepMax(best.weight, best.reps) ? set : best,
+  );
 }
 
 function estimateFromPR(prWeight, target, loadProfile) {

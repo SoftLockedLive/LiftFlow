@@ -378,3 +378,34 @@ describe("sweep: text/number agreement, grid landing, warmups on grid", () => {
     assert.equal(count, cases.length);
   });
 });
+
+// One lift on two days with different rep ranges: Peytonium squats 4-6 on Tuesday, 6-8 on Friday.
+describe("a lift at two rep ranges", () => {
+  const session = (index, weight, reps, plannedReps) => ({
+    id: `s${index}`,
+    date: Date.UTC(2026, 9, 6 + index),
+    workout: [{ exercise: "Back Squat", plannedSets: "3", plannedReps, sets: s(weight, ...reps) }],
+  });
+  const heavy = { exercise: "Back Squat", sets: "3", reps: "4-6" };
+  const volume = { exercise: "Back Squat", sets: "3", reps: "6-8" };
+
+  test("the first time at a new range starts from the same estimated strength", () => {
+    const r = C(volume, [session(0, 315, [5, 5, 5], "4-6")]);
+    assert.equal(r.status, "estimated");
+    assert.equal(r.workingWeight, 290); // 315 x 5 is about a 367 lb 1RM; 8 reps of that is about 290
+    assert.match(r.summary, /4-6 rep sets/);
+  });
+
+  test("each day progresses from its own last session", () => {
+    const history = [session(0, 315, [5, 5, 5], "4-6"), session(3, 275, [8, 8, 7], "6-8")];
+    assert.equal(C(heavy, history).workingWeight, 320);
+    assert.equal(C(volume, history).workingWeight, 280);
+    assert.equal(C(volume, [...history, session(7, 320, [5, 5, 5], "4-6")]).workingWeight, 280);
+  });
+
+  test("the estimate's text is in the user's units", () => {
+    const r = C(volume, [session(0, U.fromDisplay(140, "kg"), [5, 5, 5], "4-6")], "kg");
+    assert.match(r.detail, /^Last time was 140 kg × 5 for 4-6 reps/);
+    assert.ok(onGrid(r.workingWeight, LP.getLoadProfile(volume, "kg"), "kg"));
+  });
+});
