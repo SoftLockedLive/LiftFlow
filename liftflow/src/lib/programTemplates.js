@@ -222,7 +222,7 @@ export const PROGRAM_TEMPLATES = [
   {
     id: "peyto-split",
     name: "Peytonium ULPPL",
-    summary: "Upper/lower, then push/pull/legs, plus an accessory day.",
+    summary: "Upper/lower, then push/pull/legs, with weekends off.",
     days: {
       Monday: day(
         "Upper",
@@ -252,6 +252,7 @@ export const PROGRAM_TEMPLATES = [
           lift("Leg Curl", "legs", "3", "8-12", "Light hamstring curls"),
           lift("Leg Extension", "legs", "3", "8-12", "Light leg extensions"),
           lift("Calf Raise", "legs", "3", "8-15", "Ankle rocks"),
+          lift("Cable Crunch", "core", "3", "10-15", "Cat-cow"),
         ],
         [
           warmup("Easy bike or incline walk", "time", "3-5 min"),
@@ -288,7 +289,7 @@ export const PROGRAM_TEMPLATES = [
           lift("Chest-Supported Row", "back", "3", "8-12", "Lat stretch, light rows"),
           lift("Face Pull", "shoulders", "3", "10-15", "Band pull-aparts"),
           lift("Bayesian Curl", "arms", "3", "8-12", "Biceps stretch, light curls"),
-          lift("Preacher Hammer Curl", "arms", "3", "8-12", "Wrist circles"),
+          lift("Preacher EZ-Bar Curl", "arms", "3", "8-12", "Wrist and elbow circles"),
         ],
         [
           warmup("Easy row", "time", "3 min"),
@@ -301,37 +302,28 @@ export const PROGRAM_TEMPLATES = [
       Friday: day(
         "Legs",
         [
-          lift("Hack Squat", "legs", "3", "6-8", "Ankle rocks, bodyweight squats"),
-          lift("Hip Thrust", "legs", "3", "8-12", "Glute bridges"),
+          lift("Back Squat", "legs", "3", "6-8", "Hip flexor stretch, bodyweight squats"),
           lift("Hip Abduction", "legs", "2", "12", "Hip circles"),
           lift("Hip Adduction", "legs", "2", "12", "Groin stretch"),
           lift("Leg Curl", "legs", "3", "8-12", "Light hamstring curls"),
           lift("Leg Extension", "legs", "2", "10-15", "Light leg extensions"),
           lift("Calf Raise", "legs", "3", "8-15", "Ankle rocks"),
+          lift("Hanging Leg Raise", "core", "3", "8-15", "Dead hang"),
         ],
         [
           warmup("Easy bike or incline walk", "time", "3-5 min"),
           warmup("Leg swings", "reps", { sets: "1", reps: "10/side" }),
           warmup("Deep squat hold", "time", "30-45 sec"),
-          warmup("Hack squat ramp-up sets", "reps", { sets: "2", reps: "5-8" }),
+          warmup("Squat ramp-up sets", "reps", { sets: "2", reps: "5-8" }),
         ],
       ),
 
-      Saturday: day(
-        "Extra Time",
-        [
-          lift("Cable Crunch", "core", "3", "10-15", "Cat-cow"),
-          lift("Hanging Leg Raise", "core", "3", "8-15", "Dead hang"),
-          lift("Neck Flexion", "neck", "2", "12-20", "Neck circles"),
-          lift("Neck Extension", "neck", "2", "12-20", "Chin tucks"),
-          lift("Wrist Curl", "arms", "2", "10-15", "Wrist circles"),
-          lift("Reverse Wrist Curl", "arms", "2", "10-15", "Forearm stretch"),
-        ],
-        [
-          warmup("Easy incline walk", "time", "3-5 min"),
-          warmup("Ankle rocks", "reps", { sets: "1", reps: "10/side" }),
-          warmup("Wrist circles", "reps", { sets: "1", reps: "10/side" }),
-        ],
+      Saturday: recovery(
+        "Rest",
+        "Full Rest Day",
+        "All day",
+        "Easy",
+        "No training. Prioritize sleep, hydration, and food.",
       ),
 
       Sunday: recovery(
@@ -552,19 +544,6 @@ export const DEFAULT_EXERCISES = [
   lift("Plank", "core", "3", "30-60"),
 ];
 
-// Template lifts carry warm-up cues as their note ("Band pull-aparts, shoulder circles"). Notes are
-// saved the same way whoever wrote them, so a note is a template cue when it matches one exactly.
-const TEMPLATE_CUES = new Set(
-  [...PROGRAM_TEMPLATES.flatMap((template) => Object.values(template.days)), ...DAY_TEMPLATES.map((t) => t.config)]
-    .flatMap((config) => config.lifts || [])
-    .map((item) => item.note)
-    .filter(Boolean),
-);
-
-export function isTemplateCue(note) {
-  return TEMPLATE_CUES.has(String(note || "").trim());
-}
-
 // Peytonium ULPPL's lift notes used to be coaching cues ("Primary lift. Rest 2-3 minutes..."), shown
 // under a "Warm-up:" label like every template note. They're warm-up cues now, like the other
 // programs; plans built from the old version get the new cue in place of each old one (lib/plan).
@@ -604,6 +583,21 @@ const RETIRED_CUES = new Map([
   ["Controlled reps. Don't rush the eccentric.", "Wrist circles"],
   ["Light weight and controlled movement.", "Forearm stretch"],
 ]);
+
+// Template lifts carry warm-up cues as their note ("Band pull-aparts, shoulder circles"). Notes are
+// saved the same way whoever wrote them, so a note is a template cue when it matches one exactly.
+const TEMPLATE_CUES = new Set(
+  [...PROGRAM_TEMPLATES.flatMap((template) => Object.values(template.days)), ...DAY_TEMPLATES.map((t) => t.config)]
+    .flatMap((config) => config.lifts || [])
+    .map((item) => item.note)
+    // Replacement cues stay cues after the template stops using them.
+    .concat([...RETIRED_CUES.values()])
+    .filter(Boolean),
+);
+
+export function isTemplateCue(note) {
+  return TEMPLATE_CUES.has(String(note || "").trim());
+}
 
 // The plan with any retired template cue swapped for its replacement, or the same plan if none.
 export function replaceRetiredCues(plan) {
