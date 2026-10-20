@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import { ColorModeSetting } from "../components/ColorMode";
 import ConfirmDialog from "../components/ConfirmDialog";
 import { downloadBackup, importBackup, STORAGE_PREFIX } from "../lib/backup";
+import { feedbackMailto, SUPPORT_EMAIL } from "../lib/feedback";
 import { colors, radii, tint, type } from "../lib/theme";
 
 export default function Settings() {
@@ -38,6 +39,15 @@ export default function Settings() {
       showStatus("Backup imported");
     } catch {
       showStatus("Import failed. Check the backup file.");
+    }
+  }
+
+  async function copyEmail() {
+    try {
+      await navigator.clipboard.writeText(SUPPORT_EMAIL);
+      showStatus("Email address copied");
+    } catch {
+      showStatus(`Couldn't copy. The address is ${SUPPORT_EMAIL}`);
     }
   }
 
@@ -93,6 +103,33 @@ export default function Settings() {
             Import data
           </button>
           <input ref={fileRef} type="file" accept="application/json,.json" onChange={importData} style={hiddenInput} />
+        </div>
+      </section>
+
+      <section style={card}>
+        <div>
+          <SectionTitle
+            color={colors.success}
+            icon={<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />}
+          >
+            Feedback
+          </SectionTitle>
+          <p style={copy}>Found a bug or have an idea? Send it to us by email.</p>
+        </div>
+        <div style={actions}>
+          <button type="button" onClick={() => (window.location.href = feedbackMailto("bug"))} style={actionBtn}>
+            Report a bug
+          </button>
+          <button type="button" onClick={() => (window.location.href = feedbackMailto("idea"))} style={actionBtn}>
+            Suggest a feature
+          </button>
+        </div>
+        {/* For devices with no mail app set up, where the buttons above do nothing. */}
+        <div style={emailRow}>
+          <span style={emailText}>{SUPPORT_EMAIL}</span>
+          <button type="button" className="ghost" onClick={copyEmail} style={copyBtn}>
+            Copy
+          </button>
         </div>
       </section>
 
@@ -210,6 +247,27 @@ const actions = {
 
 const actionBtn = {
   width: "100%",
+};
+
+const emailRow = {
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "space-between",
+  gap: 8,
+  maxWidth: 440,
+  marginTop: -4,
+};
+
+const emailText = {
+  ...type.meta,
+  minWidth: 0,
+  overflowWrap: "anywhere",
+};
+
+const copyBtn = {
+  flex: "0 0 auto",
+  padding: "6px 10px",
+  fontSize: 13,
 };
 
 const hiddenInput = {

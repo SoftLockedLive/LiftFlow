@@ -1,22 +1,27 @@
 import { Component } from "react";
+import { feedbackMailto } from "../lib/feedback";
 import { colors, radii, type } from "../lib/theme";
 
 export default class ErrorBoundary extends Component {
   constructor(props) {
     super(props);
-    this.state = { hasError: false };
+    this.state = { hasError: false, message: "" };
   }
 
-  static getDerivedStateFromError() {
-    return { hasError: true };
+  static getDerivedStateFromError(error) {
+    return { hasError: true, message: String(error?.message || error || "").slice(0, 300) };
   }
 
   reset = () => {
-    this.setState({ hasError: false });
+    this.setState({ hasError: false, message: "" });
   };
 
   goHome = () => {
     window.location.href = "/";
+  };
+
+  reportBug = () => {
+    window.location.href = feedbackMailto("bug", { error: this.state.message });
   };
 
   exportData = () => {
@@ -61,6 +66,9 @@ export default class ErrorBoundary extends Component {
                 Export data
               </button>
             </div>
+            <button type="button" className="ghost" onClick={this.reportBug}>
+              Report this bug
+            </button>
           </div>
         </section>
       </main>
