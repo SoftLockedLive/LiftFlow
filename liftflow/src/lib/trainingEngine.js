@@ -67,6 +67,7 @@ function buildSafeCoachRecommendation(lift, history, units) {
     return {
       status: "empty",
       headline: "Set starting weight",
+      summary: "First time: pick a weight you can control",
       detail: "Log this lift once and coach recommendations will use your history.",
       warmups: [],
       workingWeight: null,

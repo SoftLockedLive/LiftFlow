@@ -12,17 +12,19 @@ export function estimateOneRepMax(weight, reps) {
 }
 
 // One point per logged session of `exercise`, oldest first: the session's top weight and its
-// best estimated 1RM (the set that produced it). Sessions without a weighted rep set are skipped.
+// best estimated 1RM (the set that produced it). Sessions without a weighted rep set are left out.
+// `sessionIndex`/`liftIndex` locate the lift in `workouts` (for setLiftTrendOverride), and
+// `skipped` marks off sessions (see markOffSessions) that trends and the coach leave out.
 export function buildLiftTimeline(workouts, exercise) {
   const target = normalizeExerciseName(exercise);
   const points = [];
   if (!target) return points;
 
-  (Array.isArray(workouts) ? workouts : []).forEach((session) => {
+  (Array.isArray(workouts) ? workouts : []).forEach((session, sessionIndex) => {
     const items = getWorkoutItems(session);
     // Old sessions were bare arrays with the date on each lift.
     const sessionDate = toTime(session?.date || items[0]?.date);
-    items.forEach((lift) => {
+    items.forEach((lift, liftIndex) => {
       if (getBaseExercise(lift) !== target) return;
       let topWeight = 0;
       let best = null;
@@ -39,25 +41,65 @@ export function buildLiftTimeline(workouts, exercise) {
         date: (Array.isArray(session) && toTime(lift?.date)) || sessionDate || null,
         topWeight,
         e1rm: best?.e1rm || 0,
+        score: best?.e1rm || 0,
         bestSet: best ? { weight: best.weight, reps: best.reps } : null,
+        sessionIndex,
+        liftIndex,
+        override: getTrendOverride(lift),
+        preFatigued: Boolean(lift?.preFatigued),
+        sameMuscleSetsBefore: Number(lift?.sameMuscleSetsBefore || 0),
       });
     });
   });
 
-  return markDeloads(points);
+  return markDeloads(markOffSessions(points));
+}
+
+// The user's call on one logged lift: "skip" (don't count it for trends and the coach),
+// "count" (always count it), or "" (decide automatically).
+export function getTrendOverride(lift) {
+  return lift?.trend === "skip" || lift?.trend === "count" ? lift.trend : "";
+}
+
+// Sessions that don't show what the lift can do, oldest first: ones the user marked "skip",
+// and ones done after more work for the same muscle than usual (lift.preFatigued, set when the
+// workout is finished) that came out weaker than the last counted session. A pre-fatigued
+// session that was still stronger counts. `score` is the session's best e1RM, or its best reps
+// for bodyweight sessions. Adds `skipped` and `skipReason` ("manual" | "fatigue").
+export function markOffSessions(points) {
+  let lastCounted = null;
+  return (Array.isArray(points) ? points : []).map((point) => {
+    const manual = point.override === "skip";
+    const fatigue = Boolean(
+      !manual &&
+      point.override !== "count" &&
+      point.preFatigued &&
+      lastCounted !== null &&
+      Number(point.score || 0) < Number(lastCounted.score || 0),
+    );
+    const skipped = manual || fatigue;
+    if (!skipped) lastCounted = point;
+    return { ...point, skipped, skipReason: manual ? "manual" : fatigue ? "fatigue" : "" };
+  });
 }
 
 // A session clearly lighter than anything before it (<= 92% of the heaviest earlier top
-// weight) is a deload or light day.
+// weight) is a deload or light day. Off sessions are already explained, so they aren't one.
 const DELOAD_RATIO = 0.92;
 
 function markDeloads(points) {
   let heaviest = 0;
   return points.map((point) => {
+    if (point.skipped) return { ...point, deload: false };
     const deload = heaviest > 0 && point.topWeight <= heaviest * DELOAD_RATIO;
     heaviest = Math.max(heaviest, point.topWeight);
     return { ...point, deload };
   });
+}
+
+// The points trends are judged on: weighted sessions that weren't off sessions.
+function countedPoints(timeline) {
+  return (Array.isArray(timeline) ? timeline : []).filter((point) => point.e1rm > 0 && !point.skipped);
 }
 
 // A lift has stalled when its best estimated 1RM hasn't been beaten in the last
@@ -66,7 +108,7 @@ function markDeloads(points) {
 export const STALL_SESSIONS = 3;
 
 export function detectStall(timeline) {
-  const points = (Array.isArray(timeline) ? timeline : []).filter((point) => point.e1rm > 0);
+  const points = countedPoints(timeline);
   if (points.length < STALL_SESSIONS + 1) return null;
 
   let bestIndex = 0;
@@ -82,7 +124,7 @@ export function detectStall(timeline) {
 // Where a lift stands: "new-best" (latest session set its best), "stalled", "steady"
 // (best is recent enough), or "building" (too few sessions to judge).
 export function getLiftTrend(timeline) {
-  const points = (Array.isArray(timeline) ? timeline : []).filter((point) => point.e1rm > 0);
+  const points = countedPoints(timeline);
   if (points.length < 2) return { status: "building", stall: null };
   const stall = detectStall(points);
   if (stall) return { status: "stalled", stall };

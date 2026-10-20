@@ -12,7 +12,7 @@ import {
   roundWeight,
   toCoachWeight,
 } from "./loadProfiles";
-import { buildLiftTimeline, detectStall } from "./strength";
+import { buildLiftTimeline, detectStall, estimateOneRepMax, getTrendOverride, markOffSessions } from "./strength";
 import { displayNumber, getUnits, normalizeUnits, unitLabel } from "./units";
 
 // The coach works natively in the display unit: history (stored in lb) is converted
@@ -26,6 +26,7 @@ export function buildCoachRecommendation(lift, workouts = getWorkouts(), units =
     return {
       status: "timed",
       headline: lift.duration || lift.reps || "Timed",
+      summary: "Timed: log how long you held it",
       detail: "Timed exercises are tracked by duration, so the coach will not force rep-based load jumps.",
       warmups: [],
       workingWeight: null,
@@ -52,6 +53,7 @@ export function buildCoachRecommendation(lift, workouts = getWorkouts(), units =
       return {
         status: "estimated",
         headline: `${estimatedWeight} ${label}`,
+        summary: `Estimated from your ${prSource}`,
         detail: `Estimated from your ${prSource} of ${displayNumber(lift.prRecord.weight, units)} ${label}. Start here only if warmups feel clean.`,
         warmups: buildWarmupRamp(estimatedWeight, target, loadProfile),
         warmupLabel: "Optional ramp",
@@ -76,6 +78,9 @@ export function buildCoachRecommendation(lift, workouts = getWorkouts(), units =
     return {
       status: "empty",
       headline: "Set starting weight",
+      summary: lift?.reps
+        ? `First time: pick a weight you can do for ${formatTarget(target)} reps`
+        : "First time: pick a weight you can control",
       detail: "Log this lift once and coach recommendations will use your history.",
       warmups: [],
       workingWeight: null,
@@ -85,10 +90,13 @@ export function buildCoachRecommendation(lift, workouts = getWorkouts(), units =
     };
   }
 
-  const latest = history[0];
+  // Off sessions (marked "don't count", or weaker after extra same-muscle work) don't steer the
+  // coach; it works from the latest session that counts.
+  const latest = history.find((entry) => !entry.skipped) || history[0];
+  const skippedLatest = history[0] !== latest ? history[0] : null;
   const latestSets = latest.sets;
   const latestTopWeight = Math.max(...latestSets.map((set) => Number(set.weight || 0)), 0);
-  const context = buildHistoryContext(latest, target);
+  const context = buildHistoryContext(latest, target, skippedLatest);
   const setCount = parseSetCount(lift.sets);
   const grade = gradeLatestSession(latestSets, latestTopWeight, target, setCount);
 
@@ -105,6 +113,7 @@ export function buildCoachRecommendation(lift, workouts = getWorkouts(), units =
     return {
       status: "deload",
       headline: `${deload.weight} ${label}`,
+      summary: "Lighter session to break a stall",
       detail: deload.detail,
       warmups: buildWarmupRamp(deload.weight, target, loadProfile),
       warmupLabel: "Ramp-up sets",
@@ -120,6 +129,7 @@ export function buildCoachRecommendation(lift, workouts = getWorkouts(), units =
       confidence: context.confidence,
       contextNotes: context.notes,
       stall: deload.stall,
+      skippedLatest: describeSkipped(skippedLatest),
       workingSetPlan: "Same sets and reps, lighter. It should feel easy; that's the point.",
       nextAction: buildNextAction(deload.weight, lift, label),
     };
@@ -130,6 +140,8 @@ export function buildCoachRecommendation(lift, workouts = getWorkouts(), units =
   return {
     status: "ready",
     headline: `${workingWeight} ${label}`,
+    summary: buildSummary(direction, latestTopWeight, workingWeight, grade, target, context, label),
+    skippedLatest: describeSkipped(skippedLatest),
     detail: buildDetail(direction, latestTopWeight, workingWeight, grade, target, context, minimumLoad, label),
     warmups: buildWarmupRamp(workingWeight, target, loadProfile),
     warmupLabel: "Ramp-up sets",
@@ -237,25 +249,43 @@ export function buildLiveSetRecommendation(lift, loggedSets, coach, units = coac
   };
 }
 
+// Newest first, at most 6 sessions. Each entry carries `skipped` (see markOffSessions), worked
+// out oldest first across all of the lift's sessions.
 function collectLiftHistory(workouts, baseExercise, allowRepsOnly = false, units = "lbs") {
   const targetExercise = normalizeExerciseName(baseExercise);
-  return (Array.isArray(workouts) ? workouts : [])
-    .slice()
-    .reverse()
+  const entries = (Array.isArray(workouts) ? workouts : [])
     .flatMap((session) => {
       const date = session?.date || null;
       return getWorkoutItems(session)
         .filter((lift) => getBaseExercise(lift) === targetExercise)
-        .map((lift) => ({
-          date,
-          target: parseRepTarget(lift.reps || lift.plannedReps),
-          targetLabel: lift.reps || lift.plannedReps || "",
-          variation: getVariationNote(lift),
-          sets: getCoachSets(lift, allowRepsOnly, units),
-        }));
+        .map((lift) => {
+          const sets = getCoachSets(lift, allowRepsOnly, units);
+          return {
+            date,
+            target: parseRepTarget(lift.reps || lift.plannedReps),
+            targetLabel: lift.reps || lift.plannedReps || "",
+            variation: getVariationNote(lift),
+            sets,
+            score: getSessionScore(sets),
+            override: getTrendOverride(lift),
+            preFatigued: Boolean(lift.preFatigued),
+          };
+        });
     })
-    .filter((entry) => entry.sets.length > 0)
-    .slice(0, 6);
+    .filter((entry) => entry.sets.length > 0);
+  return markOffSessions(entries).reverse().slice(0, 6);
+}
+
+// Best estimated 1RM of the session's sets, or best reps when they're all bodyweight.
+function getSessionScore(sets) {
+  const e1rm = Math.max(0, ...sets.map((set) => estimateOneRepMax(set.weight, set.reps)));
+  return e1rm || Math.max(0, ...sets.map((set) => Number(set.reps || 0)));
+}
+
+// What the coach tells the user about a session it ignored, or null.
+function describeSkipped(entry) {
+  if (!entry) return null;
+  return { date: entry.date, reason: entry.skipReason };
 }
 
 // Logged sets the coach can grade. Weighted sets always win; a bodyweight lift
@@ -323,6 +353,7 @@ function buildBodyweightRecommendation(lift, grade, target, increment, context, 
     return {
       ...base,
       headline: `Add ${added} ${label}`,
+      summary: "Every set hit the top of the range",
       detail: `Last time: ${setSummary} at bodyweight against ${target.min}-${target.max}. Every set reached the top of the range, so add ${added} ${label} (belt or held dumbbell) and rebuild reps.`,
       workingWeight: added,
       jump: added,
@@ -335,6 +366,7 @@ function buildBodyweightRecommendation(lift, grade, target, increment, context, 
     return {
       ...base,
       headline: `Bodyweight × ${goal}`,
+      summary: "Add a rep on every set",
       detail: `Last time: ${setSummary} at bodyweight against ${target.min}-${target.max}. Add a rep: aim for ${goal} on every set before adding load.`,
       nextAction: `${lift.sets} x ${goal} reps at bodyweight.`,
     };
@@ -344,6 +376,7 @@ function buildBodyweightRecommendation(lift, grade, target, increment, context, 
     return {
       ...base,
       headline: `Bodyweight × ${target.min}`,
+      summary: "Rebuild your reps",
       detail: `Last time: ${setSummary} at bodyweight, below the ${target.min}-${target.max} target. Rebuild to ${target.min} reps on every set; use assistance if reps fall off early.${estimate}`,
       nextAction: `${lift.sets} x ${target.min} reps at bodyweight.`,
     };
@@ -353,6 +386,7 @@ function buildBodyweightRecommendation(lift, grade, target, increment, context, 
   return {
     ...base,
     headline: `Bodyweight × ${goal}`,
+    summary: grade.result === "hold" ? "Repeat until every set is clean" : "Repeat these reps",
     detail: `Last time: ${setSummary} at bodyweight against ${target.min}-${target.max}. ${
       grade.result === "hold" ? "Hold until every set is clean." : "Repeat these reps before progressing."
     }${estimate}`,
@@ -472,9 +506,17 @@ function round1(value) {
   return Math.round(Number(value || 0) * 10) / 10;
 }
 
-function buildHistoryContext(latest, currentTarget) {
+function buildHistoryContext(latest, currentTarget, skippedLatest = null) {
   const notes = [];
   let confidence = "high";
+
+  if (skippedLatest) {
+    notes.push(
+      skippedLatest.skipReason === "manual"
+        ? "Your latest session is marked not to count, so this uses the one before it."
+        : "Your latest session came after more work for the same muscle than usual and was weaker, so this uses the one before it.",
+    );
+  }
 
   if (latest.targetLabel && !sameRepTarget(latest.target, currentTarget)) {
     confidence = "medium";
@@ -499,6 +541,21 @@ function estimateFromPR(prWeight, target, loadProfile) {
     loadProfile.minimumLoad,
     gridNearest(prWeight * repFactor, getLoadGrid(loadProfile, loadProfile.units)),
   );
+}
+
+// One short line for the Workout card; the full reasoning is in `detail`.
+function buildSummary(direction, latestWeight, workingWeight, grade, target, context, label) {
+  if (direction === "increase") return `+${roundWeight(workingWeight - latestWeight)} ${label} from last time`;
+  if (direction === "reduce")
+    return `${roundWeight(latestWeight - workingWeight)} ${label} lighter: reps fell short last time`;
+  if (context.confidence !== "high") return "Same weight: re-check it before progressing";
+  if (grade.result === "hold") return "Same weight until every set is clean";
+  if (grade.result === "miss") return "Same weight: rebuild your reps";
+  return grade.lowestRep >= target.max ? "Same as last time" : `Same weight: build every set to ${target.max} reps`;
+}
+
+function formatTarget(target) {
+  return target.min === target.max ? String(target.min) : `${target.min}-${target.max}`;
 }
 
 function buildDetail(direction, latestWeight, workingWeight, grade, target, context, minimumLoad, label) {
