@@ -103,10 +103,12 @@ html,
 body {
   margin: 0;
   padding: 0;
-  /* Soft ambient light from the logo's colors at the top of the page. */
+  /* Soft ambient light from the logo's colors at the top of the page. Vertical positions are in px,
+     not %, so the glow sits the same on every page; a % is of the page height, which pushed it
+     off screen on long pages like Workout. */
   background:
     radial-gradient(
-      1200px 520px at 15% -10%,
+      1200px 520px at 15% -95px,
       color-mix(in srgb, var(--lf-brand) var(--lf-glow-brand), transparent),
       transparent 60%
     ),
