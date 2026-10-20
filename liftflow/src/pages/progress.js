@@ -12,6 +12,7 @@ import { colors, liftColors, radii, tint, type } from "../lib/theme";
 import { displayNumber, formatVolume, formatWeight, unitLabel, useUnits } from "../lib/units";
 
 export default function Progress() {
+  const [loaded, setLoaded] = useState(false);
   const [workouts, setWorkouts] = useState([]);
   const [manualPrs, setManualPrs] = useState([]);
   const [profile, setProfile] = useState({});
@@ -22,6 +23,7 @@ export default function Progress() {
       setWorkouts(getWorkouts());
       setManualPrs(getManualPRs());
       setProfile(getProfile());
+      setLoaded(true);
     }, 0);
 
     return () => window.clearTimeout(timer);
@@ -36,6 +38,9 @@ export default function Progress() {
   );
   const goals = useMemo(() => buildGoals(profile, getBigThree(workouts, manualPrs)), [profile, workouts, manualPrs]);
   const strengthTrend = useMemo(() => buildTrend(strengthData.sessions, units), [strengthData.sessions, units]);
+
+  // Saved data loads after mount; render nothing until then so the page never flashes its empty state.
+  if (!loaded) return <div style={wrap} />;
 
   return (
     <div style={wrap}>

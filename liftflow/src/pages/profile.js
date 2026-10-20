@@ -18,6 +18,7 @@ export default function Profile() {
   const router = useRouter();
   // `profile` is the form: weight fields hold display-unit text in profile.units.
   // `stored` is the saved profile (lb), used to keep untouched weights exact.
+  const [loaded, setLoaded] = useState(false);
   const [profile, setProfile] = useState({});
   const [stored, setStored] = useState({});
   // Exact lb behind each weight the unit switch rewrote, so switching back and forth doesn't drift.
@@ -34,6 +35,7 @@ export default function Profile() {
       setStored(saved);
       setProfile(toForm(saved));
       setWorkouts(getWorkouts());
+      setLoaded(true);
     }, 0);
     return () => window.clearTimeout(timer);
   }, []);
@@ -125,6 +127,9 @@ export default function Profile() {
     bodyweightLb: Number(lbProfile.bodyweight || lbProfile.weight || 0),
     sex: profile.sex,
   });
+
+  // Saved data loads after mount; render nothing until then so the page never flashes its empty state.
+  if (!loaded) return <div style={wrap} />;
 
   return (
     <div style={wrap}>

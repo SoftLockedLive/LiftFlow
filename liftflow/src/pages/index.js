@@ -33,9 +33,7 @@ export default function Home() {
   const [workouts, setWorkouts] = useState([]);
   const [manualPrs, setManualPrs] = useState([]);
   const [profile, setProfile] = useState({});
-  // The page is prerendered without the profile; hold the greeting until it loads so it
-  // doesn't flash "Ready to train?" before the user's name.
-  const [profileLoaded, setProfileLoaded] = useState(false);
+  const [loaded, setLoaded] = useState(false);
   const [plan, setPlan] = useState({});
   const [today, setToday] = useState("Monday");
   const [dateLabel, setDateLabel] = useState("");
@@ -54,7 +52,6 @@ export default function Home() {
       setWorkouts(getWorkouts());
       setManualPrs(getManualPRs());
       setProfile(getProfile());
-      setProfileLoaded(true);
       const savedPlan = getPlan();
       setPlan(savedPlan);
       const currentDay = getTodayName();
@@ -70,6 +67,7 @@ export default function Home() {
         // Start on what the device prefers, which is also what's on screen.
         setOnboardingDraft((draft) => ({ ...draft, colorMode: resolveColorMode(null) }));
       }
+      setLoaded(true);
     }, 0);
 
     return () => window.clearTimeout(timer);
@@ -127,13 +125,14 @@ export default function Home() {
     moveFlow(distanceX < 0 ? 1 : -1);
   }
 
+  // Saved data loads after mount; render nothing until then so the page never flashes its empty state.
+  if (!loaded) return <div style={homeWrap} />;
+
   return (
     <div style={homeWrap}>
       <header style={pageHeader}>
         <p style={{ ...type.eyebrow, color: colors.brand }}>{dateLabel || " "}</p>
-        <h1 style={type.pageTitle}>
-          {!profileLoaded ? "\u00a0" : firstName ? `Hey, ${firstName}` : "Ready to train?"}
-        </h1>
+        <h1 style={type.pageTitle}>{firstName ? `Hey, ${firstName}` : "Ready to train?"}</h1>
       </header>
 
       {resumeDraft && (
@@ -663,7 +662,7 @@ const resumeButton = {
 const focusCard = {
   ...card,
   display: "grid",
-  gap: 14,
+  gap: 12,
   touchAction: "pan-y",
 };
 
@@ -676,8 +675,8 @@ const flowTop = {
 
 const focusTitle = {
   ...type.pageTitle,
-  fontSize: 24,
-  margin: "6px 0 2px",
+  fontSize: 22,
+  margin: "4px 0 2px",
   overflowWrap: "anywhere",
 };
 
@@ -707,8 +706,8 @@ const flowList = {
   margin: 0,
   padding: 0,
   display: "grid",
-  // About four and a half rows, so the cut-off row hints that the list scrolls.
-  maxHeight: 290,
+  // About three and a half rows, so the cut-off row hints that the list scrolls.
+  maxHeight: 200,
   overflowY: "auto",
   overscrollBehavior: "contain",
   borderTop: `1px solid ${colors.borderSoft}`,
@@ -716,8 +715,8 @@ const flowList = {
 };
 
 const flowListFade = {
-  maskImage: "linear-gradient(to bottom, #000 calc(100% - 48px), transparent)",
-  WebkitMaskImage: "linear-gradient(to bottom, #000 calc(100% - 48px), transparent)",
+  maskImage: "linear-gradient(to bottom, #000 calc(100% - 36px), transparent)",
+  WebkitMaskImage: "linear-gradient(to bottom, #000 calc(100% - 36px), transparent)",
 };
 
 const flowLiftRow = {
@@ -725,7 +724,7 @@ const flowLiftRow = {
   justifyContent: "space-between",
   alignItems: "center",
   gap: 12,
-  padding: "11px 0",
+  padding: "8px 0",
   borderTop: `1px solid ${colors.borderSoft}`,
 };
 
@@ -764,7 +763,7 @@ const flowRecovery = {
 
 const flowCta = {
   width: "100%",
-  padding: "12px 16px",
+  padding: "10px 16px",
   fontSize: 15,
 };
 

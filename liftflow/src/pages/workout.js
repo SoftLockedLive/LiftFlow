@@ -26,6 +26,7 @@ const RECAP_KEY = "liftflow_last_workout_recap";
 
 export default function Workout() {
   const router = useRouter();
+  const [loaded, setLoaded] = useState(false);
   const [plan, setPlan] = useState({});
   const [selectedDay, setSelectedDay] = useState("Monday");
   const [session, setSession] = useState({});
@@ -103,6 +104,7 @@ export default function Workout() {
       setSession(getSafeSession(savedDrafts[initialDay]));
       setWorkouts(getWorkouts());
       setManualPrs(getManualPRs());
+      setLoaded(true);
     }, 0);
 
     return () => window.clearTimeout(timer);
@@ -427,6 +429,9 @@ export default function Workout() {
     : [];
   const emphasis = plan.__meta?.[selectedDay]?.emphasis || "";
   const splitExerciseOptions = getSplitExerciseOptions(plan, selectedDay, addSearch);
+
+  // Saved data loads after mount; render nothing until then so the page never flashes its empty state.
+  if (!loaded) return <div style={wrap} />;
 
   return (
     <div style={wrap}>

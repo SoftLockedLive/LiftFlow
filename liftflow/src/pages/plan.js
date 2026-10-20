@@ -18,6 +18,7 @@ import {
 const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 
 export default function Plan() {
+  const [loaded, setLoaded] = useState(false);
   const [plan, setPlan] = useState({});
   const [selectedDay, setSelectedDay] = useState("Monday");
   const [dayName, setDayName] = useState("");
@@ -59,6 +60,7 @@ export default function Plan() {
       setDayName(savedPlan.__meta?.Monday?.name || "");
       setCustomExercises(getCustomExercises());
       setSavedSplits(getSavedSplits());
+      setLoaded(true);
     }, 0);
 
     return () => window.clearTimeout(timer);
@@ -466,6 +468,9 @@ export default function Plan() {
     },
     { id: "saved", label: "Saved splits", hint: "Save or restore your week" },
   ];
+
+  // Saved data loads after mount; render nothing until then so the page never flashes its empty state.
+  if (!loaded) return <div style={wrap} />;
 
   return (
     <div style={wrap}>

@@ -23,6 +23,7 @@ import { formatVolume, formatWeight, fromInputValue, unitLabel, useUnits } from 
 
 export default function History() {
   const router = useRouter();
+  const [loaded, setLoaded] = useState(false);
   const [workouts, setWorkouts] = useState([]);
   const [search, setSearch] = useState("");
   const [openSession, setOpenSession] = useState("");
@@ -36,6 +37,7 @@ export default function History() {
     const timer = window.setTimeout(() => {
       const data = getWorkouts();
       setWorkouts(Array.isArray(data) ? data : []);
+      setLoaded(true);
     }, 0);
 
     return () => window.clearTimeout(timer);
@@ -145,6 +147,9 @@ export default function History() {
     setConfirmDelete({ sessionId: editingLift.sessionId, liftIndex: editingLift.liftIndex });
     setEditingLift(null);
   }
+
+  // Saved data loads after mount; render nothing until then so the page never flashes its empty state.
+  if (!loaded) return <div style={wrap} />;
 
   return (
     <div style={wrap}>
