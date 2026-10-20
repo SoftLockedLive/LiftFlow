@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/router";
 import { ColorModeChoices } from "../components/ColorMode";
+import ConfirmDialog from "../components/ConfirmDialog";
 import MuscleBar, { MuscleDot } from "../components/MuscleBar";
 import WeekSummary from "../components/WeekSummary";
 import WorkoutRecap, { getWorkoutRecap } from "../components/WorkoutRecap";
@@ -14,6 +15,7 @@ import { buildPlanFromTemplate, PROGRAM_TEMPLATES } from "../lib/programTemplate
 import { buildPRMap, formatPR } from "../lib/prRecords";
 import { getTodayName } from "../lib/today";
 import { buildWeeklySummary } from "../lib/weeklySummary";
+import { discardWorkoutDraft, getResumeDraft } from "../lib/workoutDrafts";
 import { getWorkouts } from "../lib/workoutStorage";
 import {
   calculateLiftVolume,
@@ -27,7 +29,6 @@ import { colors, dayColors, liftColors, radii, tint, type } from "../lib/theme";
 import { formatVolume, formatWeight, fromInputValue, unitLabel, useUnits } from "../lib/units";
 
 const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
-const DRAFT_KEY = "liftflow_workout_drafts";
 
 export default function Home() {
   const router = useRouter();
@@ -43,6 +44,7 @@ export default function Home() {
   const [touchStart, setTouchStart] = useState(null);
   const [flowMotion, setFlowMotion] = useState("");
   const [resumeDraft, setResumeDraft] = useState(null);
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [recap, setRecap] = useState(null);
   // Today's finished session, if there is one: the Today card then shows it as done.
   const [todaySession, setTodaySession] = useState(null);
@@ -64,7 +66,7 @@ export default function Home() {
         new Intl.DateTimeFormat("en", { weekday: "long", month: "short", day: "numeric" }).format(new Date()),
       );
       setFlowIndex(Math.max(0, DAYS.indexOf(currentDay)));
-      setResumeDraft(getResumeDraftDay(savedPlan));
+      setResumeDraft(getResumeDraft(savedPlan));
       setRecap(getWorkoutRecap());
       setTodaySession(findTodaySession(getWorkouts(), currentDay));
       if (shouldShowOnboarding()) {
@@ -155,20 +157,37 @@ export default function Home() {
       {resumeDraft && (
         <section style={resumeCard}>
           <div style={{ minWidth: 0 }}>
-            <p style={{ ...type.eyebrow, color: colors.brand }}>Workout in progress</p>
-            <h2 style={resumeTitle}>Resume {resumeDraft.day}</h2>
-            <p style={resumeCopy}>
-              {resumeDraft.count} logged item{resumeDraft.count === 1 ? "" : "s"} saved on this device
-            </p>
+            <p style={{ ...type.eyebrow, color: colors.brand }}>In progress</p>
+            <h2 style={resumeTitle}>{resumeDraft.day}</h2>
+            <p style={resumeCopy}>{describeDraft(resumeDraft)}</p>
           </div>
-          <button
-            type="button"
-            className="primary"
-            onClick={() => router.push(`/workout?day=${encodeURIComponent(resumeDraft.day)}`)}
-            style={resumeButton}
-          >
-            Resume
-          </button>
+          <div style={resumeActions}>
+            <button type="button" className="ghost" onClick={() => setConfirmDiscard(true)} style={resumeButton}>
+              Discard
+            </button>
+            <button
+              type="button"
+              className="primary"
+              onClick={() => router.push(`/workout?day=${encodeURIComponent(resumeDraft.day)}`)}
+              style={resumeButton}
+            >
+              Resume
+            </button>
+          </div>
+          {/* Inside the card: it only renders while there's a draft to name. */}
+          <ConfirmDialog
+            open={confirmDiscard}
+            title={`Discard ${resumeDraft.day}'s workout?`}
+            message={`Everything you've logged for ${resumeDraft.day} will be deleted.`}
+            confirmLabel="Discard"
+            danger
+            onCancel={() => setConfirmDiscard(false)}
+            onConfirm={() => {
+              discardWorkoutDraft(resumeDraft.day);
+              setResumeDraft(getResumeDraft(plan));
+              setConfirmDiscard(false);
+            }}
+          />
         </section>
       )}
 
@@ -620,37 +639,13 @@ function findTodaySession(workouts, day) {
   return { ...calculateSessionSummary(lifts), best };
 }
 
-function getResumeDraftDay(plan) {
-  if (typeof window === "undefined") return null;
-  try {
-    const drafts = JSON.parse(localStorage.getItem(DRAFT_KEY) || "{}");
-    if (!drafts || typeof drafts !== "object" || Array.isArray(drafts)) return null;
-    return (
-      DAYS.map((day) => ({ day, count: countDraftItems(drafts[day], day, plan?.[day]) })).find(
-        (draft) => draft.count > 0,
-      ) || null
-    );
-  } catch {
-    return null;
-  }
-}
-
-// Sets are keyed by lift id; ignore ids no longer in the plan (the Workout page can't show them).
-function countDraftItems(draft, day, dayLifts) {
-  if (!draft || typeof draft !== "object" || Array.isArray(draft)) return 0;
-  // Same id fallback as lib/trainingEngine for lifts saved without one.
-  const liftIds = new Set(
-    (Array.isArray(dayLifts) ? dayLifts : []).map(
-      (lift, index) => lift?.id || `${day}-${index}-${String(lift?.exercise || "lift").replace(/[^a-z0-9]+/gi, "-")}`,
-    ),
-  );
-  const extraLifts = Array.isArray(draft.__extraLifts) ? draft.__extraLifts : [];
-  extraLifts.forEach((lift) => liftIds.add(lift?.id));
-  return Object.entries(draft).reduce((count, [key, value]) => {
-    if (key === "__extraLifts") return count + extraLifts.length;
-    if (key.startsWith("__") || !liftIds.has(key)) return count;
-    return count + (Array.isArray(value) ? value.filter(Boolean).length : 0);
-  }, 0);
+function describeDraft({ sets, addedLifts }) {
+  return [
+    sets > 0 && `${sets} set${sets === 1 ? "" : "s"} logged`,
+    addedLifts > 0 && `${addedLifts} lift${addedLifts === 1 ? "" : "s"} added`,
+  ]
+    .filter(Boolean)
+    .join(" · ");
 }
 
 function getDayTitle(day) {
@@ -771,6 +766,12 @@ const resumeTitle = {
 const resumeCopy = {
   ...type.meta,
   margin: "2px 0 0",
+};
+
+const resumeActions = {
+  display: "flex",
+  gap: 6,
+  flex: "0 0 auto",
 };
 
 const resumeButton = {

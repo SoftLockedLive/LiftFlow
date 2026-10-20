@@ -21,9 +21,9 @@ import { getLoadProfile } from "../lib/loadProfiles";
 import { colors, dayColors, radii, tint, type } from "../lib/theme";
 import { fromDisplay, toInputValue, unitLabel, useUnits } from "../lib/units";
 import { formatShortDate } from "../lib/dates";
+import { getWorkoutDrafts, isLoggedSet, saveWorkoutDrafts } from "../lib/workoutDrafts";
 
 const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
-const DRAFT_KEY = "liftflow_workout_drafts";
 const LAST_DAY_KEY = "liftflow_last_workout_day";
 const RECAP_KEY = "liftflow_last_workout_recap";
 
@@ -41,6 +41,7 @@ export default function Workout() {
   const [restPreset, setRestPreset] = useState(90);
   const [finishMessage, setFinishMessage] = useState("");
   const [finishCheck, setFinishCheck] = useState(null);
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
   const [addDraft, setAddDraft] = useState(createEmptyAddDraft());
   const [addSearch, setAddSearch] = useState("");
@@ -381,6 +382,17 @@ export default function Workout() {
     setSession({});
     // Home shows the recap and today's workout as done.
     router.push("/");
+  }
+
+  function discardWorkout() {
+    setConfirmDiscard(false);
+    const updatedDrafts = { ...drafts };
+    delete updatedDrafts[selectedDay];
+    setDrafts(updatedDrafts);
+    saveWorkoutDrafts(updatedDrafts);
+    setSession({});
+    setFinishMessage("");
+    resetRest();
   }
 
   function openAddExercise() {
@@ -830,6 +842,11 @@ export default function Workout() {
           Finish workout
         </button>
       )}
+      {!recovery && hasDraftData(safeSession) && (
+        <button type="button" className="ghost" onClick={() => setConfirmDiscard(true)} style={discardBtn}>
+          Discard workout
+        </button>
+      )}
       {finishMessage && (
         <p style={finishNote} role="status">
           {finishMessage}
@@ -857,6 +874,16 @@ export default function Workout() {
         cancelLabel="Keep logging"
         onCancel={() => setFinishCheck(null)}
         onConfirm={finishWorkout}
+      />
+
+      <ConfirmDialog
+        open={confirmDiscard}
+        title="Discard this workout?"
+        message={`Everything you've logged for ${selectedDay} will be deleted.`}
+        confirmLabel="Discard"
+        danger
+        onCancel={() => setConfirmDiscard(false)}
+        onConfirm={discardWorkout}
       />
 
       {plateFor && (
@@ -1189,7 +1216,7 @@ function fillSet(set, suggestion, isTime) {
   return next;
 }
 
-function isLoggedSet(set) {
+function hasSetData(set) {
   return Number(set?.weight || 0) > 0 || Number(set?.reps || 0) > 0 || Boolean(String(set?.duration || "").trim());
 }
 
@@ -1198,14 +1225,23 @@ function isSetDone(set, isTime) {
   return isTime ? Boolean(String(set?.duration || "").trim()) : Number(set?.reps || 0) > 0;
 }
 
-// Stamps when a set was first logged (lib/liftOrder uses it to see which lifts came first).
+// Stamps when a set was first filled in (lib/liftOrder uses it to see which lifts came first).
 function stampLogged(set, now) {
-  if (!isLoggedSet(set)) {
+  if (!hasSetData(set)) {
     const cleared = { ...set };
     delete cleared.at;
     return cleared;
   }
   return set.at ? set : { ...set, at: now };
+}
+
+// Anything worth discarding: a set with something typed in, or a lift added mid-workout.
+function hasDraftData(session) {
+  return Object.entries(session).some(([key, value]) =>
+    key === "__extraLifts"
+      ? Array.isArray(value) && value.length > 0
+      : !key.startsWith("__") && Array.isArray(value) && value.some(hasSetData),
+  );
 }
 
 function padSets(sets, index) {
@@ -1323,7 +1359,6 @@ function dayHasExercise(plan, day, exerciseKey) {
   );
 }
 
-// Saved sets drop the draft-only typed text; `weight` is already lb.
 function describeFinish({ sets, started, total, skipped, short }) {
   const parts = [`You logged ${sets} set${sets === 1 ? "" : "s"} across ${started} of ${total} exercises.`];
   if (skipped.length)
@@ -1337,20 +1372,14 @@ function listNames(names) {
   return `${names.slice(0, 2).join(", ")} and ${names.length - 2} more`;
 }
 
+// Saved sets drop the draft-only typed text; `weight` is already lb.
 function getLoggedSets(sets) {
-  return (Array.isArray(sets) ? sets : [])
-    .filter((set) => {
-      const weight = Number(set?.weight || 0);
-      const reps = Number(set?.reps || 0);
-      const duration = String(set?.duration || "").trim();
-      return weight > 0 || reps > 0 || duration;
-    })
-    .map((set) => {
-      const saved = { ...set };
-      delete saved.weightInput;
-      delete saved.weightUnits;
-      return saved;
-    });
+  return (Array.isArray(sets) ? sets : []).filter(isLoggedSet).map((set) => {
+    const saved = { ...set };
+    delete saved.weightInput;
+    delete saved.weightUnits;
+    return saved;
+  });
 }
 
 // What a set's weight input shows: the typed text when it was typed in the current
@@ -1367,22 +1396,6 @@ function isPlainObject(value) {
 
 function getSafeSession(value) {
   return isPlainObject(value) ? value : {};
-}
-
-function getWorkoutDrafts() {
-  if (typeof window === "undefined") return {};
-
-  try {
-    const parsed = JSON.parse(localStorage.getItem(DRAFT_KEY) || "{}");
-    return isPlainObject(parsed) ? parsed : {};
-  } catch {
-    return {};
-  }
-}
-
-function saveWorkoutDrafts(drafts) {
-  if (typeof window === "undefined") return;
-  localStorage.setItem(DRAFT_KEY, JSON.stringify(drafts));
 }
 
 function saveWorkoutRecap(recap) {
@@ -2169,6 +2182,12 @@ const finishBtn = {
   width: "100%",
   padding: "14px 16px",
   fontSize: 16,
+};
+
+const discardBtn = {
+  display: "block",
+  margin: "8px auto 0",
+  fontSize: 13,
 };
 
 const finishNote = {
