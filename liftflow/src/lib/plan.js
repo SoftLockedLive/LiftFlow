@@ -77,3 +77,24 @@ export function deleteSavedSplit(id) {
   }
   return updated;
 }
+
+export const PLAN_DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+
+// Whether any day has lifts. A day without lifts in such a plan is a planned rest day.
+export function hasTrainingDays(plan) {
+  return PLAN_DAYS.some((day) => Array.isArray(plan?.[day]) && plan[day].length > 0);
+}
+
+// The first day after `day` (wrapping round the week) with lifts, as { day, name, label }:
+// label reads "Push A on Monday", or just "Monday" for an unnamed day. Null when there's none.
+export function getNextTrainingDay(plan, day) {
+  const start = PLAN_DAYS.indexOf(day);
+  for (let offset = 1; offset <= PLAN_DAYS.length; offset += 1) {
+    const next = PLAN_DAYS[(start + offset) % PLAN_DAYS.length];
+    if (Array.isArray(plan?.[next]) && plan[next].length > 0) {
+      const name = String(plan.__meta?.[next]?.name || "").trim();
+      return { day: next, name, label: name && name !== next ? `${name} on ${next}` : next };
+    }
+  }
+  return null;
+}

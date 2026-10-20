@@ -3,11 +3,12 @@ import { useRouter } from "next/router";
 import { ColorModeChoices } from "../components/ColorMode";
 import MuscleBar, { MuscleDot } from "../components/MuscleBar";
 import WeekSummary from "../components/WeekSummary";
+import WorkoutRecap, { getWorkoutRecap } from "../components/WorkoutRecap";
 import { getBigThree } from "../lib/bigThree";
 import { applyColorMode, getColorMode, resolveColorMode, saveColorMode } from "../lib/colorMode";
 import { getManualPRs } from "../lib/manualPRs";
 import { ONBOARDING_KEY, shouldShowOnboarding } from "../lib/onboarding";
-import { getPlan, savePlan } from "../lib/plan";
+import { getNextTrainingDay, getPlan, hasTrainingDays, savePlan } from "../lib/plan";
 import { getProfile, saveProfile } from "../lib/profile";
 import { buildPlanFromTemplate, PROGRAM_TEMPLATES } from "../lib/programTemplates";
 import { buildPRMap, formatPR } from "../lib/prRecords";
@@ -42,6 +43,9 @@ export default function Home() {
   const [touchStart, setTouchStart] = useState(null);
   const [flowMotion, setFlowMotion] = useState("");
   const [resumeDraft, setResumeDraft] = useState(null);
+  const [recap, setRecap] = useState(null);
+  // Today's finished session, if there is one: the Today card then shows it as done.
+  const [todaySession, setTodaySession] = useState(null);
   const [onboardingOpen, setOnboardingOpen] = useState(false);
   const [onboardingDraft, setOnboardingDraft] = useState(createOnboardingDraft());
   // New users pick a theme here instead of in a second welcome dialog (see components/ColorMode.js).
@@ -61,6 +65,8 @@ export default function Home() {
       );
       setFlowIndex(Math.max(0, DAYS.indexOf(currentDay)));
       setResumeDraft(getResumeDraftDay(savedPlan));
+      setRecap(getWorkoutRecap());
+      setTodaySession(findTodaySession(getWorkouts(), currentDay));
       if (shouldShowOnboarding()) {
         setOnboardingOpen(true);
         setAskColorMode(getColorMode() === null);
@@ -101,6 +107,8 @@ export default function Home() {
   const flowItem = week[flowIndex] || week.find((day) => day.isToday) || week[0];
   const flowHasPlan = flowItem?.lifts?.length > 0 || flowItem?.recovery;
   const flowAccent = getFlowAccent(flowItem);
+  const flowDone = Boolean(flowItem?.isToday && todaySession);
+  const nextTraining = !flowHasPlan && hasTrainingDays(plan) ? getNextTrainingDay(plan, flowItem?.day) : null;
   const recentSessions = useMemo(() => buildRecentSessions(workouts).slice(0, 5), [workouts]);
   const prs = useMemo(() => buildPRMap(workouts, manualPrs), [workouts, manualPrs]);
   const bigThree = useMemo(() => getBigThree(workouts, manualPrs), [workouts, manualPrs]);
@@ -116,6 +124,13 @@ export default function Home() {
     setFlowIndex((current) => (current + direction + DAYS.length) % DAYS.length);
   }
 
+  function showFlowDay(day) {
+    const index = DAYS.indexOf(day);
+    if (index === -1) return;
+    setFlowMotion(index > flowIndex ? "next" : "prev");
+    setFlowIndex(index);
+  }
+
   function finishSwipe(end) {
     if (touchStart === null) return;
     const distanceX = end.x - touchStart.x;
@@ -129,11 +144,13 @@ export default function Home() {
   if (!loaded) return <div style={homeWrap} />;
 
   return (
-    <div style={homeWrap}>
+    <div className="home-grid" style={homeWrap}>
       <header style={pageHeader}>
         <p style={{ ...type.eyebrow, color: colors.brand }}>{dateLabel || " "}</p>
         <h1 style={type.pageTitle}>{firstName ? `Hey, ${firstName}` : "Ready to train?"}</h1>
       </header>
+
+      {recap && <WorkoutRecap recap={recap} units={units} onChange={setRecap} />}
 
       {resumeDraft && (
         <section style={resumeCard}>
@@ -156,7 +173,7 @@ export default function Home() {
       )}
 
       <section
-        className={flowMotion ? `home-flow-${flowMotion}` : ""}
+        className={`home-main${flowMotion ? ` home-flow-${flowMotion}` : ""}`}
         style={{
           ...focusCard,
           border: `1px solid ${tint(flowAccent, 0.3)}`,
@@ -174,14 +191,19 @@ export default function Home() {
       >
         <div style={flowTop}>
           <div style={{ minWidth: 0 }}>
-            <p style={{ ...type.eyebrow, color: flowAccent }}>{getFlowLabel(flowItem?.day, today)}</p>
+            <p style={{ ...type.eyebrow, color: flowDone ? colors.success : flowAccent }}>
+              {getFlowLabel(flowItem?.day, today)}
+              {flowDone ? " · Done ✓" : ""}
+            </p>
             <h2 style={focusTitle}>{getDayTitle(flowItem)}</h2>
             <p style={focusCopy}>
-              {flowItem?.recovery
-                ? `${flowItem.recovery.activity} · ${flowItem.recovery.duration} · ${flowItem.recovery.intensity || "Easy"}`
-                : flowItem?.lifts?.length > 0
-                  ? `${flowItem.day} · ${flowItem.lifts.length} exercise${flowItem.lifts.length === 1 ? "" : "s"}`
-                  : `${flowItem?.day || "Today"} is open`}
+              {flowDone
+                ? `${todaySession.sets} set${todaySession.sets === 1 ? "" : "s"} · ${formatVolume(todaySession.volume, units)} logged`
+                : flowItem?.recovery
+                  ? `${flowItem.recovery.activity} · ${flowItem.recovery.duration} · ${flowItem.recovery.intensity || "Easy"}`
+                  : flowItem?.lifts?.length > 0
+                    ? `${flowItem.day} · ${flowItem.lifts.length} exercise${flowItem.lifts.length === 1 ? "" : "s"}`
+                    : `${flowItem?.day || "Today"} is open`}
             </p>
           </div>
           <div style={flowNav}>
@@ -200,26 +222,54 @@ export default function Home() {
             {flowItem.recovery.notes && <span>{flowItem.recovery.notes}</span>}
           </div>
         ) : flowItem?.lifts?.length > 0 ? (
-          <FlowLiftList key={flowItem.day} lifts={flowItem.lifts} prs={prs} units={units} />
+          <FlowLiftList
+            key={flowItem.day}
+            lifts={flowItem.lifts}
+            prs={prs}
+            units={units}
+            logged={flowDone ? todaySession.best : null}
+          />
         ) : (
           <div style={flowRecovery}>
-            <span>Nothing scheduled. Rest up, or add lifts to this day in your program.</span>
+            <span>
+              {nextTraining
+                ? `Rest day. Next up: ${nextTraining.label}.`
+                : "Nothing scheduled. Rest up, or add lifts to this day in your program."}
+            </span>
           </div>
         )}
 
-        <button
-          type="button"
-          className={flowHasPlan ? "primary" : undefined}
-          onClick={() => router.push(flowHasPlan ? `/workout?day=${encodeURIComponent(flowItem.day)}` : "/plan")}
-          style={flowCta}
-        >
-          {flowHasPlan ? (flowItem?.isToday ? "Start workout" : `Open ${flowItem.day}`) : "Build program"}
-        </button>
+        {flowDone ? (
+          <button
+            type="button"
+            onClick={() => router.push(`/workout?day=${encodeURIComponent(flowItem.day)}`)}
+            style={flowCta}
+          >
+            Log more
+          </button>
+        ) : flowHasPlan ? (
+          <button
+            type="button"
+            className="primary"
+            onClick={() => router.push(`/workout?day=${encodeURIComponent(flowItem.day)}`)}
+            style={flowCta}
+          >
+            {flowItem?.isToday ? "Start workout" : `Open ${flowItem.day}`}
+          </button>
+        ) : nextTraining ? (
+          <button type="button" onClick={() => showFlowDay(nextTraining.day)} style={flowCta}>
+            See {nextTraining.day}
+          </button>
+        ) : (
+          <button type="button" onClick={() => router.push("/plan")} style={flowCta}>
+            Build program
+          </button>
+        )}
       </section>
 
-      <WeekSummary summary={weekSummary} plannedDays={plannedDays} units={units} />
+      <WeekSummary className="home-side" summary={weekSummary} plannedDays={plannedDays} units={units} />
 
-      <section style={card} aria-label="Big 3">
+      <section className="home-side" style={card} aria-label="Big 3">
         <div style={bigThreeHeader}>
           <h2 style={type.sectionTitle}>Big 3</h2>
           <span style={bigThreeTotal}>
@@ -262,10 +312,7 @@ export default function Home() {
         </div>
         {recentSessions.length === 0 ? (
           <div style={{ ...card, ...emptyState }}>
-            <span>No workouts logged yet.</span>
-            <button type="button" onClick={() => router.push("/workout")}>
-              Start a workout
-            </button>
+            <span>No workouts logged yet. Your sessions show up here.</span>
           </div>
         ) : (
           <div style={recentList}>
@@ -364,45 +411,70 @@ export default function Home() {
                 </div>
               )}
               <label style={field}>
-                <span style={fieldLabel}>Bodyweight ({unitLabel(units)})</span>
+                <span style={fieldLabel}>Your name</span>
                 <input
-                  placeholder={units === "kg" ? "e.g. 80" : "e.g. 180"}
-                  inputMode="decimal"
-                  value={onboardingDraft.bodyweight}
-                  onChange={(event) => setOnboardingDraft({ ...onboardingDraft, bodyweight: event.target.value })}
+                  placeholder="First name"
+                  autoComplete="given-name"
+                  value={onboardingDraft.name}
+                  onChange={(event) => setOnboardingDraft({ ...onboardingDraft, name: event.target.value })}
                 />
               </label>
-              <label style={field}>
-                <span style={fieldLabel}>Goal</span>
-                <select
-                  value={onboardingDraft.goal}
-                  onChange={(event) => setOnboardingDraft({ ...onboardingDraft, goal: event.target.value })}
-                >
-                  <option value="strength">Strength</option>
-                  <option value="hypertrophy">Hypertrophy</option>
-                  <option value="fat_loss">Fat Loss</option>
-                </select>
-              </label>
+              <div style={setupRow}>
+                <div style={field}>
+                  <span style={fieldLabel}>Weigh in</span>
+                  <div style={unitToggle} role="group" aria-label="Units">
+                    {[
+                      ["lbs", "lb"],
+                      ["kg", "kg"],
+                    ].map(([value, label]) => (
+                      <button
+                        key={value}
+                        type="button"
+                        aria-pressed={onboardingDraft.units === value}
+                        onClick={() => setOnboardingDraft({ ...onboardingDraft, units: value })}
+                        style={{ ...unitOption, ...(onboardingDraft.units === value ? unitOptionOn : {}) }}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <label style={field}>
+                  <span style={fieldLabel}>Bodyweight (optional)</span>
+                  <input
+                    placeholder={onboardingDraft.units === "kg" ? "e.g. 80" : "e.g. 180"}
+                    inputMode="decimal"
+                    value={onboardingDraft.bodyweight}
+                    onChange={(event) => setOnboardingDraft({ ...onboardingDraft, bodyweight: event.target.value })}
+                  />
+                </label>
+              </div>
               <label style={field}>
                 <span style={fieldLabel}>Starter program</span>
                 <select
                   value={onboardingDraft.templateId}
                   onChange={(event) => setOnboardingDraft({ ...onboardingDraft, templateId: event.target.value })}
                 >
-                  <option value="">No starter split</option>
+                  <option value="">None, I&apos;ll build my own</option>
                   {PROGRAM_TEMPLATES.map((template) => (
                     <option key={template.id} value={template.id}>
-                      {template.name}
+                      {template.name} · {countTrainingDays(template)} days/wk
                     </option>
                   ))}
                 </select>
+                {PROGRAM_TEMPLATES.find((template) => template.id === onboardingDraft.templateId)?.summary && (
+                  <span style={fieldHint}>
+                    {PROGRAM_TEMPLATES.find((template) => template.id === onboardingDraft.templateId).summary} You can
+                    change any of it in Program.
+                  </span>
+                )}
               </label>
               <button
                 type="button"
                 className="primary"
                 onClick={() => {
                   keepColorMode();
-                  completeOnboarding(onboardingDraft, setPlan, setOnboardingOpen, units);
+                  completeOnboarding(onboardingDraft, setPlan, setOnboardingOpen);
                   setProfile(getProfile());
                 }}
                 style={fullButton}
@@ -417,35 +489,50 @@ export default function Home() {
   );
 }
 
-// The day's lifts scroll inside the card so a long workout doesn't push the rest of Home down.
-// The bottom fades while there's more to scroll, since scrollbars are hidden app-wide.
-function FlowLiftList({ lifts, prs, units }) {
+// The day's lifts. Past FLOW_LIST_CAP they scroll inside the card so a long day doesn't push the
+// rest of Home down; the bottom fades while there's more, since scrollbars are hidden app-wide.
+// `logged` (exercise -> best set) marks what today's finished session covered.
+const FLOW_LIST_CAP = 4;
+
+function FlowLiftList({ lifts, prs, units, logged }) {
   const [moreBelow, setMoreBelow] = useState(false);
+  const capped = lifts.length > FLOW_LIST_CAP;
 
   function measure(node) {
-    if (node) setMoreBelow(node.scrollHeight - node.scrollTop - node.clientHeight > 4);
+    if (node && capped) setMoreBelow(node.scrollHeight - node.scrollTop - node.clientHeight > 4);
   }
 
   return (
     <ol
       ref={measure}
       onScroll={(event) => measure(event.currentTarget)}
-      style={{ ...flowList, ...(moreBelow ? flowListFade : {}) }}
+      className={capped ? "home-flow-list-capped" : undefined}
+      style={{ ...flowList, ...(capped && moreBelow ? flowListFade : {}) }}
     >
-      {lifts.map((lift, index) => (
-        <li key={lift.id || lift.exercise} style={{ ...flowLiftRow, ...(index === 0 ? { borderTop: 0 } : {}) }}>
-          <div style={flowLiftMain}>
-            <MuscleDot color={getLiftMuscleGroup(lift).color} />
-            <div style={{ minWidth: 0 }}>
-              <strong style={flowLiftName}>{lift.exercise}</strong>
-              <p style={flowLiftMeta}>
-                {lift.sets || "--"} × {lift.reps || "--"}
-              </p>
+      {lifts.map((lift, index) => {
+        const group = getLiftMuscleGroup(lift);
+        const best = logged?.[getBaseExercise(lift)];
+        return (
+          <li key={lift.id || lift.exercise} style={{ ...flowLiftRow, ...(index === 0 ? { borderTop: 0 } : {}) }}>
+            <div style={flowLiftMain}>
+              <MuscleDot color={group.color} />
+              <div style={{ minWidth: 0 }}>
+                <strong style={flowLiftName}>{lift.exercise}</strong>
+                <p style={flowLiftMeta}>
+                  {group.label} · {lift.sets || "--"} × {lift.reps || "--"}
+                </p>
+              </div>
             </div>
-          </div>
-          <span style={flowLiftPr}>{getLiftPR(lift, prs, units)}</span>
-        </li>
-      ))}
+            {logged ? (
+              <span style={best ? flowLiftDone : flowLiftPr}>
+                {best ? `✓ ${formatRecentSet(best, units)}` : "Skipped"}
+              </span>
+            ) : (
+              <span style={flowLiftPr}>{getLiftPR(lift, prs, units)}</span>
+            )}
+          </li>
+        );
+      })}
     </ol>
   );
 }
@@ -470,22 +557,29 @@ function Chevron({ direction }) {
 
 function createOnboardingDraft() {
   return {
+    name: "",
+    units: "lbs",
     bodyweight: "",
-    goal: "strength",
     templateId: "upper-lower-4",
     colorMode: "dark",
   };
 }
 
-function completeOnboarding(draft, setPlan, setOnboardingOpen, units) {
+// Days with lifts or a planned recovery session.
+function countTrainingDays(template) {
+  return Object.values(template.days || {}).filter((config) => config?.lifts?.length > 0 || config?.recovery).length;
+}
+
+function completeOnboarding(draft, setPlan, setOnboardingOpen) {
   const profile = getProfile();
   // Profile weights are stored in lb.
-  const bodyweight = fromInputValue(draft.bodyweight, units);
+  const bodyweight = fromInputValue(draft.bodyweight, draft.units);
   saveProfile({
     ...profile,
+    name: draft.name.trim() || profile.name,
+    units: draft.units,
     bodyweight: bodyweight || profile.bodyweight,
     weight: bodyweight || profile.weight,
-    goal: draft.goal,
   });
   if (draft.templateId) {
     const nextPlan = buildPlanFromTemplate(draft.templateId);
@@ -500,6 +594,30 @@ function completeOnboarding(draft, setPlan, setOnboardingOpen, units) {
 function skipOnboarding(setOnboardingOpen) {
   localStorage.setItem(ONBOARDING_KEY, "true");
   setOnboardingOpen(false);
+}
+
+// The latest session finished today for `day`, with its sets, volume and best set per lift.
+function findTodaySession(workouts, day) {
+  const start = new Date();
+  start.setHours(0, 0, 0, 0);
+  const session = [...(Array.isArray(workouts) ? workouts : [])]
+    .reverse()
+    .find((item) => item?.day === day && Number(item?.date) >= start.getTime());
+  if (!session) return null;
+  const lifts = getWorkoutItems(session);
+  const best = {};
+  lifts.forEach((lift) => {
+    getLiftSets(lift).forEach((set) => {
+      const key = getBaseExercise(lift);
+      const current = best[key];
+      if (!current || Number(set.weight || 0) > Number(current.weight || 0)) best[key] = set;
+    });
+    // A swapped lift still covers the planned one.
+    if (lift.plannedExercise && best[getBaseExercise(lift)]) {
+      best[getBaseExercise({ exercise: lift.plannedExercise })] = best[getBaseExercise(lift)];
+    }
+  });
+  return { ...calculateSessionSummary(lifts), best };
 }
 
 function getResumeDraftDay(plan) {
@@ -706,12 +824,18 @@ const flowList = {
   margin: 0,
   padding: 0,
   display: "grid",
-  // About three and a half rows, so the cut-off row hints that the list scrolls.
-  maxHeight: 200,
-  overflowY: "auto",
   overscrollBehavior: "contain",
   borderTop: `1px solid ${colors.borderSoft}`,
   borderBottom: `1px solid ${colors.borderSoft}`,
+};
+
+const flowLiftDone = {
+  ...type.number,
+  flex: "0 0 auto",
+  color: colors.success,
+  fontSize: 12.5,
+  fontWeight: 600,
+  whiteSpace: "nowrap",
 };
 
 const flowListFade = {
@@ -971,6 +1095,43 @@ const modalBody = {
 const field = {
   display: "grid",
   gap: 6,
+};
+
+const setupRow = {
+  display: "grid",
+  gridTemplateColumns: "auto minmax(0, 1fr)",
+  gap: 10,
+  alignItems: "end",
+};
+
+const unitToggle = {
+  display: "flex",
+  gap: 4,
+  padding: 3,
+  borderRadius: radii.md,
+  border: `1px solid ${colors.border}`,
+  background: colors.surfaceSoft,
+};
+
+const unitOption = {
+  minWidth: 44,
+  minHeight: 36,
+  padding: "6px 10px",
+  border: 0,
+  borderRadius: radii.sm,
+  background: "transparent",
+  color: colors.muted,
+};
+
+const unitOptionOn = {
+  background: tint(colors.brand, 0.14),
+  color: colors.brand,
+  fontWeight: 650,
+};
+
+const fieldHint = {
+  ...type.meta,
+  fontSize: 12.5,
 };
 
 const fieldLabel = {

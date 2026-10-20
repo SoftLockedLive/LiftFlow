@@ -323,6 +323,48 @@ textarea:focus {
   grid-template-columns: repeat(5, minmax(0, 1fr));
 }
 
+/* Home's Today list: about three and a half rows on phones, so the cut-off row hints that it
+   scrolls; wide screens have room for the whole day. */
+.home-flow-list-capped {
+  max-height: 200px;
+  overflow-y: auto;
+}
+
+@media (min-width: 761px) {
+  .home-flow-list-capped {
+    max-height: none;
+  }
+}
+
+/* Home on wide screens: Today on the left, this week and the Big 3 beside it. */
+@media (min-width: 900px) {
+  .home-grid {
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) !important;
+    align-items: start;
+  }
+
+  .home-grid > * {
+    grid-column: 1 / -1;
+  }
+
+  .home-grid > .home-main {
+    grid-column: 1;
+    grid-row: span 2;
+  }
+
+  .home-grid > .home-side {
+    grid-column: 2;
+  }
+}
+
+/* Workout's rest countdown, shown while resting wherever the page is scrolled. */
+.lf-rest-float {
+  position: fixed;
+  left: 50%;
+  bottom: 20px;
+  transform: translateX(-50%);
+}
+
 .home-flow-next {
   animation: home-flow-next 220ms ease-out;
 }
@@ -387,6 +429,10 @@ textarea:focus {
     backdrop-filter: blur(16px);
     -webkit-backdrop-filter: blur(16px);
     border-top: 1px solid var(--lf-border-soft);
+  }
+
+  .lf-rest-float {
+    bottom: calc(var(--lf-tabbar-height) + env(safe-area-inset-bottom) + 10px);
   }
 
   .lf-more-menu {

@@ -4,7 +4,8 @@ const DEFAULT_PROFILE = {
   // Personal
   name: "",
   age: "",
-  sex: "male",
+  // "" until the user picks; DOTS needs it.
+  sex: "",
   bodyweight: "",
   goal: "strength",
   experience: "beginner",
@@ -79,7 +80,7 @@ export function calculateLeanMass(profile) {
 // DOTS from the stored lb total and bodyweight; the formula needs kg, so this
 // converts. The result does not depend on the display unit.
 export function calculateDotsScore({ totalLb, bodyweightLb, sex }) {
-  if (!(totalLb > 0) || !(bodyweightLb > 0)) return null;
+  if (!(totalLb > 0) || !(bodyweightLb > 0) || !normalizeSex(sex)) return null;
 
   const totalKg = totalLb * KG_PER_LB;
   const bodyweightKg = bodyweightLb * KG_PER_LB;
@@ -97,9 +98,11 @@ export function calculateDotsScore({ totalLb, bodyweightLb, sex }) {
 }
 
 // Sex used to be a free-text field; read old values like "F", "Woman" or " Female " as female.
+// "" when it isn't set.
 export function normalizeSex(value) {
   const text = String(value || "")
     .trim()
     .toLowerCase();
+  if (!text) return "";
   return text.startsWith("f") || text.startsWith("w") ? "female" : "male";
 }

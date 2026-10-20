@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/router";
 import ConfirmDialog from "../components/ConfirmDialog";
 import PlateCalculator from "../components/PlateCalculator";
@@ -6,18 +6,21 @@ import { upsertCustomExercise } from "../lib/customExercises";
 import { MuscleDot } from "../components/MuscleBar";
 import { getLiftMuscleGroup, getMuscleGroup } from "../lib/muscleGroups";
 import { getManualPRs } from "../lib/manualPRs";
-import { getPlan } from "../lib/plan";
+import { getNextTrainingDay, getPlan, hasTrainingDays } from "../lib/plan";
 import { buildPRMap, detectPRs, formatPR } from "../lib/prRecords";
+import { isTemplateCue } from "../lib/programTemplates";
 import { buildTodaysWorkout } from "../lib/trainingEngine";
 import { getTodayName } from "../lib/today";
 import { getWorkouts, saveWorkout } from "../lib/workoutStorage";
 import { calculateSessionSummary, normalizeExerciseName } from "../lib/workoutAnalytics";
 import { buildCoachRecommendation, buildLiveSetRecommendation } from "../lib/coach";
 import { useRestAlert } from "../lib/restAlert";
+import { annotateLiftOrder } from "../lib/liftOrder";
 import { detectRepPRs } from "../lib/strength";
 import { getLoadProfile } from "../lib/loadProfiles";
 import { colors, dayColors, radii, tint, type } from "../lib/theme";
 import { fromDisplay, toInputValue, unitLabel, useUnits } from "../lib/units";
+import { formatShortDate } from "../lib/dates";
 
 const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 const DRAFT_KEY = "liftflow_workout_drafts";
@@ -42,6 +45,9 @@ export default function Workout() {
   const [addDraft, setAddDraft] = useState(createEmptyAddDraft());
   const [addSearch, setAddSearch] = useState("");
   const [plateFor, setPlateFor] = useState(null);
+  // The floating rest countdown only shows once the rest card has scrolled out of view.
+  const timerRef = useRef(null);
+  const [timerInView, setTimerInView] = useState(true);
   const restAlert = useRestAlert();
   const units = useUnits();
 
@@ -64,6 +70,14 @@ export default function Workout() {
       document.removeEventListener("visibilitychange", tick);
     };
   }, [restEndsAt]);
+
+  useEffect(() => {
+    const node = timerRef.current;
+    if (!node || typeof IntersectionObserver === "undefined") return undefined;
+    const observer = new IntersectionObserver(([entry]) => setTimerInView(entry.isIntersecting));
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [loaded, selectedDay]);
 
   function startRest() {
     const now = Date.now();
@@ -123,24 +137,27 @@ export default function Workout() {
 
   function updateSet(exerciseId, setIndex, field, value) {
     setFinishMessage("");
+    // Taken here, not in the updater: React may run updaters more than once.
+    const now = Date.now();
     setSession((prev) => {
       const copy = { ...getSafeSession(prev) };
 
-      if (!Array.isArray(copy[exerciseId])) {
-        copy[exerciseId] = [];
-      }
-
-      const previous = copy[exerciseId][setIndex] || {};
+      // Planned rows show before they hold anything, so typing in row 3 can come first.
+      const list = padSets(copy[exerciseId], setIndex);
+      const previous = list[setIndex] || {};
       // Drafts keep weight in lb like saved workouts. The typed text is kept too, tagged
       // with its unit, so the input shows exactly what was typed ("102." mid-entry) and
       // a draft stays unambiguous if the unit changes before the workout is finished.
-      copy[exerciseId][setIndex] =
+      list[setIndex] = stampLogged(
         field === "weight"
           ? { ...previous, weight: fromDisplay(value, units), weightInput: value, weightUnits: units }
           : field === "duration"
             ? { ...previous, duration: value }
             : // Reps are never negative (a "-5" would subtract from volume).
-              { ...previous, [field]: Math.max(0, Number(value) || 0) };
+              { ...previous, [field]: Math.max(0, Number(value) || 0) },
+        now,
+      );
+      copy[exerciseId] = list;
 
       const updatedDrafts = {
         ...drafts,
@@ -166,22 +183,35 @@ export default function Workout() {
     });
   }
 
-  function removeSet(exerciseId, setIndex) {
+  // The row's ✓: fills whatever is empty from the suggestion (the previous set, or the coach for
+  // the first), logs the set and starts rest. Without reps to fill in, it moves to the reps box.
+  function completeSet(lift, setIndex, suggestion) {
+    const now = Date.now();
+    const isTime = lift.targetType === "time";
+    if (!isSetDone(fillSet(getSafeSession(session)[lift.id]?.[setIndex], suggestion, isTime), isTime)) {
+      document.getElementById(setInputId(lift.id, setIndex, isTime ? "time" : "reps"))?.focus();
+      return;
+    }
     setSession((prev) => {
-      const current = getSafeSession(prev);
-      const nextSets = [...(Array.isArray(current[exerciseId]) ? current[exerciseId] : [])];
-      nextSets.splice(setIndex, 1);
-      const copy = { ...current };
-      if (nextSets.length > 0) {
-        copy[exerciseId] = nextSets;
-      } else {
-        delete copy[exerciseId];
-      }
+      const copy = { ...getSafeSession(prev) };
+      const list = padSets(copy[lift.id], setIndex);
+      list[setIndex] = stampLogged(fillSet(list[setIndex], suggestion, isTime), now);
+      copy[lift.id] = list;
       const updatedDrafts = { ...drafts, [selectedDay]: copy };
       setDrafts(updatedDrafts);
       saveWorkoutDrafts(updatedDrafts);
       return copy;
     });
+    setFinishMessage("");
+    startRest();
+  }
+
+  function addRestTime(seconds) {
+    const remaining = Math.max(0, Math.ceil((restEndsAt - Date.now()) / 1000)) + seconds;
+    setRestNow(Date.now());
+    setRestEndsAt(Date.now() + remaining * 1000);
+    restAlert.cancel();
+    restAlert.schedule(remaining);
   }
 
   function toggleWarmup(movementId) {
@@ -311,6 +341,9 @@ export default function Workout() {
         };
       })
       .filter((lift) => lift.sets.length > 0);
+    // Which lifts came after extra work for the same muscle (from when their sets were logged),
+    // so a weaker result there doesn't count against them in trends or the coach.
+    const orderedWorkout = annotateLiftOrder(completedWorkout, previousWorkouts);
 
     if (completedWorkout.length === 0) {
       setFinishMessage("Log at least one set before finishing. Your workout is still saved as a draft.");
@@ -321,7 +354,7 @@ export default function Workout() {
     const prs = detectPRs(previousWorkouts, completedWorkout, getManualPRs());
     const repPrs = detectRepPRs(previousWorkouts, completedWorkout, prs);
 
-    saveWorkout(completedWorkout, {
+    saveWorkout(orderedWorkout, {
       day: selectedDay,
       focus: plan.__meta?.[selectedDay]?.name || selectedDay,
       summary: workoutSummary,
@@ -346,7 +379,8 @@ export default function Workout() {
     setWorkouts(getWorkouts());
     setManualPrs(getManualPRs());
     setSession({});
-    router.push("/notes", undefined, { scroll: false });
+    // Home shows the recap and today's workout as done.
+    router.push("/");
   }
 
   function openAddExercise() {
@@ -482,17 +516,34 @@ export default function Workout() {
           {recovery.notes && <p style={recoveryNotes}>{recovery.notes}</p>}
         </section>
       ) : program.length === 0 ? (
-        <section style={{ ...card, ...empty }}>
-          <span>No workout planned for {selectedDay}.</span>
-          <div style={emptyActions}>
-            <button type="button" className="primary" onClick={() => router.push("/plan")}>
-              Build program
-            </button>
-            <button type="button" onClick={openAddExercise}>
-              Add one lift
-            </button>
-          </div>
-        </section>
+        hasTrainingDays(plan) ? (
+          // A day without lifts in a program that has other days is a planned rest day.
+          <section style={{ ...card, ...empty }}>
+            <strong style={restDayTitle}>Rest day</strong>
+            <span>
+              Nothing planned for {selectedDay}
+              {getNextTrainingDay(plan, selectedDay) ? `. Next up: ${getNextTrainingDay(plan, selectedDay).label}` : ""}
+              .
+            </span>
+            <div style={emptyActions}>
+              <button type="button" onClick={openAddExercise}>
+                Train anyway
+              </button>
+            </div>
+          </section>
+        ) : (
+          <section style={{ ...card, ...empty }}>
+            <span>No workout planned for {selectedDay}.</span>
+            <div style={emptyActions}>
+              <button type="button" className="primary" onClick={() => router.push("/plan")}>
+                Build program
+              </button>
+              <button type="button" onClick={openAddExercise}>
+                Add one lift
+              </button>
+            </div>
+          </section>
+        )
       ) : (
         <section style={list}>
           {emphasis && (
@@ -539,7 +590,7 @@ export default function Workout() {
             </section>
           )}
 
-          <div style={timerCard}>
+          <div ref={timerRef} style={timerCard}>
             <div style={timerReadout}>
               <span style={timerLabel}>Rest</span>
               <strong style={{ ...timerValue, color: restSeconds > 0 ? colors.brand : colors.text }}>
@@ -554,6 +605,7 @@ export default function Workout() {
                 style={{ ...alertBtn, ...(restAlert.enabled ? alertBtnOn : {}) }}
               >
                 <BellIcon off={!restAlert.enabled} />
+                <span>Alert</span>
               </button>
               <button type="button" onClick={openPlates} style={platesBtn}>
                 Plates
@@ -690,27 +742,18 @@ export default function Workout() {
                   </div>
                 )}
 
+                <LiftNote lift={lift} />
+
                 {coach && (
-                  <section style={coachCard}>
-                    <button
-                      type="button"
-                      onClick={() => toggleCoachDetails(lift.id)}
-                      style={coachToggle}
-                      aria-expanded={coachDetailsOpen}
-                    >
-                      <div style={{ minWidth: 0 }}>
-                        <span style={coachLabel}>
-                          Coach
-                          {coach.status === "deload" && <span style={deloadTag}>Deload</span>}
-                        </span>
-                        <strong style={coachTitle}>{coach.headline}</strong>
-                      </div>
-                      <span style={coachBadge}>{coachDetailsOpen ? "Hide ramp" : "Show ramp"}</span>
-                    </button>
-                    <p style={coachDetail}>{coach.detail}</p>
-                    {coachDetailsOpen && coach.warmups?.length > 0 && (
+                  <CoachLine
+                    coach={coach}
+                    open={coachDetailsOpen}
+                    onToggle={() => toggleCoachDetails(lift.id)}
+                    muscle={group.label.toLowerCase()}
+                  >
+                    {coach.warmups?.length > 0 && (
                       <div style={coachWarmupBlock}>
-                        <span style={wellLabel}>{coach.warmupLabel || "Optional ramp"}</span>
+                        <span style={wellLabel}>Warm-up sets</span>
                         <div style={coachWarmups}>
                           {coach.warmups.map((set, index) => {
                             const done = Boolean(safeSession.__ramp?.[lift.id]?.[index]);
@@ -736,18 +779,6 @@ export default function Workout() {
                         </div>
                       </div>
                     )}
-                    {coachDetailsOpen && coach.warmups?.length === 0 && (
-                      <p style={coachContextNote}>No ramp needed before this working weight.</p>
-                    )}
-                    {coach.contextNotes?.map((note) => (
-                      <p key={note} style={coachContextNote}>
-                        {note}
-                      </p>
-                    ))}
-                    <div style={coachPlanRow}>
-                      {coach.workingSetPlan && <span style={coachPlan}>{coach.workingSetPlan}</span>}
-                      <strong style={coachAction}>{coach.nextAction}</strong>
-                    </div>
                     {activeLift.type === "barbell" && (
                       <button
                         type="button"
@@ -763,92 +794,31 @@ export default function Workout() {
                         Plate math{coach.workingWeight ? ` for ${coach.workingWeight} ${unitLabel(units)}` : ""}
                       </button>
                     )}
-                    {liveCoach && (
-                      <div style={{ ...liveCoachBox, ...getLiveCoachTone(liveCoach.tone) }}>
-                        <strong style={liveCoachLabel}>{liveCoach.label}</strong>
-                        <span style={liveCoachDetail}>{liveCoach.detail}</span>
-                      </div>
-                    )}
-                  </section>
+                  </CoachLine>
                 )}
-
-                {(lift.note || lift.stretches) && (
-                  <div style={noteBox}>
-                    <span style={wellLabel}>Lift note</span>
-                    <p style={noteText}>{lift.note || lift.stretches}</p>
+                {liveCoach && (
+                  <div style={{ ...liveCoachBox, ...getLiveCoachTone(liveCoach.tone) }}>
+                    <strong style={liveCoachLabel}>{liveCoach.label}</strong>
+                    <span style={liveCoachDetail}>{liveCoach.detail}</span>
                   </div>
                 )}
 
-                <div style={workingSetHeader}>
-                  <span style={workingSetLabel}>Working sets</span>
-                  <span style={workingSetMeta}>
-                    {isTime ? "Track time for history." : "Counts for history and PRs."}
-                  </span>
+                <div style={setColumns} aria-hidden="true">
+                  <span>Set</span>
+                  <span>Weight ({unitLabel(units)})</span>
+                  <span>{isTime ? "Time" : "Reps"}</span>
+                  <span />
                 </div>
-
-                {workingSets.length === 0 ? (
-                  <button type="button" onClick={() => addSet(lift.id)} style={addSetBtn}>
-                    + Add first set
-                  </button>
-                ) : (
-                  <>
-                    <div style={setColumns} aria-hidden="true">
-                      <span>Set</span>
-                      <span>Weight ({unitLabel(units)})</span>
-                      <span>{isTime ? "Time" : "Reps"}</span>
-                      <span />
-                    </div>
-                    <div style={setList}>
-                      {workingSets.map((_, i) => (
-                        <div key={i} style={setRow}>
-                          <span style={setNumber}>{i + 1}</span>
-                          <input
-                            type="number"
-                            inputMode="decimal"
-                            min="0"
-                            placeholder={unitLabel(units)}
-                            aria-label={`Set ${i + 1} weight in ${unitLabel(units)}`}
-                            value={getWeightInputValue(workingSets[i], units)}
-                            onChange={(event) => updateSet(lift.id, i, "weight", event.target.value)}
-                            style={setInput}
-                          />
-                          {isTime ? (
-                            <input
-                              placeholder="time"
-                              aria-label={`Set ${i + 1} time`}
-                              value={workingSets[i]?.duration || ""}
-                              onChange={(event) => updateSet(lift.id, i, "duration", event.target.value)}
-                              style={setInput}
-                            />
-                          ) : (
-                            <input
-                              type="number"
-                              inputMode="numeric"
-                              min="0"
-                              placeholder="reps"
-                              aria-label={`Set ${i + 1} reps`}
-                              value={workingSets[i]?.reps || ""}
-                              onChange={(event) => updateSet(lift.id, i, "reps", event.target.value)}
-                              style={setInput}
-                            />
-                          )}
-                          <button
-                            type="button"
-                            className="ghost"
-                            onClick={() => removeSet(lift.id, i)}
-                            style={removeSetBtn}
-                            aria-label={`Remove set ${i + 1}`}
-                          >
-                            ✕
-                          </button>
-                        </div>
-                      ))}
-                    </div>
-                    <button type="button" onClick={() => addSet(lift.id)} style={addSetBtn}>
-                      + Add set
-                    </button>
-                  </>
-                )}
+                <SetRows
+                  rows={buildSetRows(workingSets, lift, coach)}
+                  lift={lift}
+                  units={units}
+                  onChangeSet={(index, field, value) => updateSet(lift.id, index, field, value)}
+                  onCompleteSet={(index, suggestion) => completeSet(lift, index, suggestion)}
+                />
+                <button type="button" onClick={() => addSet(lift.id)} style={addSetBtn}>
+                  + Add set
+                </button>
               </article>
             );
           })}
@@ -864,6 +834,19 @@ export default function Workout() {
         <p style={finishNote} role="status">
           {finishMessage}
         </p>
+      )}
+
+      {restSeconds > 0 && !timerInView && (
+        <div className="lf-rest-float" style={restFloat} role="timer" aria-label="Rest timer">
+          <span style={timerLabel}>Rest</span>
+          <strong style={restFloatTime}>{formatRestTime(restSeconds)}</strong>
+          <button type="button" onClick={() => addRestTime(15)} style={restFloatBtn}>
+            +15s
+          </button>
+          <button type="button" className="ghost" onClick={resetRest} style={restFloatBtn}>
+            Skip
+          </button>
+        </div>
       )}
 
       <ConfirmDialog
@@ -975,7 +958,7 @@ export default function Workout() {
                       onChange={(event) => setAddDraft({ ...addDraft, loadType: event.target.value })}
                     >
                       <option value="">
-                        Auto ({formatLoadType(getLoadProfile({ exercise: addDraft.exercise }).type)})
+                        {formatLoadType(getLoadProfile({ exercise: addDraft.exercise }).type)} (auto)
                       </option>
                       {["barbell", "machine", "dumbbell", "bodyweight", "free"].map((loadType) => (
                         <option key={loadType} value={loadType}>
@@ -1053,6 +1036,186 @@ export default function Workout() {
       )}
     </div>
   );
+}
+
+// One lift's set rows: logged sets plus empty planned ones, each with a ✓ that logs it. Clearing a
+// row's numbers un-logs it; empty rows aren't saved.
+function SetRows({ rows, lift, units, onChangeSet, onCompleteSet }) {
+  const isTime = lift.targetType === "time";
+  return (
+    <div style={setList}>
+      {rows.map(({ set, suggestion }, i) => {
+        const done = isSetDone(set, isTime);
+        return (
+          <div key={i} style={setRow}>
+            <span style={setNumber}>{i + 1}</span>
+            <input
+              type="number"
+              inputMode="decimal"
+              min="0"
+              placeholder={suggestion.weight > 0 ? toInputValue(suggestion.weight, units) : unitLabel(units)}
+              aria-label={`Set ${i + 1} weight in ${unitLabel(units)}`}
+              value={getWeightInputValue(set, units)}
+              onChange={(event) => onChangeSet(i, "weight", event.target.value)}
+              style={setInput}
+            />
+            {isTime ? (
+              <input
+                id={setInputId(lift.id, i, "time")}
+                placeholder={suggestion.duration || lift.duration || "time"}
+                aria-label={`Set ${i + 1} time`}
+                value={set?.duration || ""}
+                onChange={(event) => onChangeSet(i, "duration", event.target.value)}
+                style={setInput}
+              />
+            ) : (
+              <input
+                id={setInputId(lift.id, i, "reps")}
+                type="number"
+                inputMode="numeric"
+                min="0"
+                placeholder={suggestion.reps > 0 ? String(suggestion.reps) : lift.reps || "reps"}
+                aria-label={`Set ${i + 1} reps`}
+                value={set?.reps || ""}
+                onChange={(event) => onChangeSet(i, "reps", event.target.value)}
+                style={setInput}
+              />
+            )}
+            <button
+              type="button"
+              onClick={() => onCompleteSet(i, suggestion)}
+              aria-label={done ? `Set ${i + 1} done, start rest` : `Log set ${i + 1}`}
+              aria-pressed={done}
+              style={{ ...setDoneBtn, ...(done ? setDoneBtnOn : {}) }}
+            >
+              ✓
+            </button>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+// The coach in one line ("140 lb · +5 lb from last time"); the reasoning, warm-up sets and plate
+// math (children) open under Details. A first-time lift just gets a hint.
+function CoachLine({ coach, open, onToggle, muscle, children }) {
+  if (coach.status === "empty") return <p style={coachFirstTime}>{coach.summary}</p>;
+  const skipped = coach.skippedLatest;
+  return (
+    <div style={coachDetails}>
+      <div style={coachLine}>
+        <div style={coachLineText}>
+          <span style={coachLabel}>
+            Coach
+            {coach.status === "deload" && <span style={deloadTag}>Deload</span>}
+          </span>
+          <strong style={coachHeadline}>{coach.headline}</strong>
+          {coach.summary && <span style={coachSummary}>{coach.summary}</span>}
+          {skipped && (
+            <span style={coachSummary}>
+              Not counting {formatShortDate(skipped.date) || "your last session"}
+              {skipped.reason === "fatigue" ? `: done after other ${muscle} work` : ""}
+            </span>
+          )}
+        </div>
+        <button type="button" onClick={onToggle} aria-expanded={open} style={coachMore}>
+          {open ? "Hide" : "Details"}
+        </button>
+      </div>
+      {open && (
+        <>
+          <p style={coachDetailText}>{coach.detail}</p>
+          {coach.contextNotes?.map((note) => (
+            <p key={note} style={coachSummary}>
+              {note}
+            </p>
+          ))}
+          {children}
+        </>
+      )}
+    </div>
+  );
+}
+
+function LiftNote({ lift }) {
+  const text = lift.note || lift.stretches;
+  if (!text) return null;
+  return (
+    <p style={liftNote}>
+      <span style={liftNoteLabel}>{isTemplateCue(text) ? "Warm-up" : "Note"}:</span> {text}
+    </p>
+  );
+}
+
+// The rows a lift shows: its logged sets, padded to the planned set count. Each row's suggestion
+// (shown as placeholders, filled in by ✓) is the row above's values, or the coach's weight and a
+// single-number rep target for the first row. Weights are lb.
+function buildSetRows(workingSets, lift, coach) {
+  const planned = Math.max(1, Number.parseInt(lift.sets, 10) || 1);
+  const count = Math.max(planned, workingSets.length);
+  const target = coach?.target;
+  let suggestion = {
+    weight: coach?.workingWeight ? fromDisplay(coach.workingWeight, coach.units) : 0,
+    reps: target && target.min === target.max && target.min > 1 ? target.min : 0,
+    duration: lift.targetType === "time" ? lift.duration || "" : "",
+  };
+  const rows = [];
+  for (let index = 0; index < count; index += 1) {
+    const set = workingSets[index] || {};
+    rows.push({ set, suggestion });
+    suggestion = {
+      weight: Number(set.weight) > 0 ? Number(set.weight) : suggestion.weight,
+      reps: Number(set.reps) > 0 ? Number(set.reps) : suggestion.reps,
+      duration: String(set.duration || "").trim() || suggestion.duration,
+    };
+  }
+  return rows;
+}
+
+// A set with its empty fields filled from the row's suggestion (weights lb).
+function fillSet(set, suggestion, isTime) {
+  const next = { ...(set || {}) };
+  if (!(Number(next.weight) > 0) && suggestion.weight > 0) {
+    next.weight = suggestion.weight;
+    delete next.weightInput;
+    delete next.weightUnits;
+  }
+  if (isTime) {
+    if (!String(next.duration || "").trim() && suggestion.duration) next.duration = suggestion.duration;
+  } else if (!(Number(next.reps) > 0) && suggestion.reps > 0) {
+    next.reps = suggestion.reps;
+  }
+  return next;
+}
+
+function isLoggedSet(set) {
+  return Number(set?.weight || 0) > 0 || Number(set?.reps || 0) > 0 || Boolean(String(set?.duration || "").trim());
+}
+
+// Done means the set has what it needs to count: reps (weight is optional for bodyweight), or a time.
+function isSetDone(set, isTime) {
+  return isTime ? Boolean(String(set?.duration || "").trim()) : Number(set?.reps || 0) > 0;
+}
+
+// Stamps when a set was first logged (lib/liftOrder uses it to see which lifts came first).
+function stampLogged(set, now) {
+  if (!isLoggedSet(set)) {
+    const cleared = { ...set };
+    delete cleared.at;
+    return cleared;
+  }
+  return set.at ? set : { ...set, at: now };
+}
+
+function padSets(sets, index) {
+  const list = Array.isArray(sets) ? [...sets] : [];
+  while (list.length <= index) list.push({});
+  return list.map((set) => set || {});
+}
+
+function setInputId(liftId, index, field) {
+  return `set-${String(liftId).replace(/[^a-z0-9-]/gi, "")}-${index}-${field}`;
 }
 
 function BellIcon({ off }) {
@@ -1265,8 +1428,10 @@ function formatWorkoutTarget(lift) {
   return `${sets} sets x ${formatText(lift?.reps, "--")} reps`;
 }
 
+// "free" is any free weight that isn't a barbell or dumbbell (a kettlebell, a plate).
 function formatLoadType(type) {
-  return String(type || "free").replace(/\b\w/g, (letter) => letter.toUpperCase());
+  if (!type || type === "free") return "Free weight";
+  return String(type).replace(/\b\w/g, (letter) => letter.toUpperCase());
 }
 
 function formatText(value, fallback = "") {
@@ -1417,6 +1582,10 @@ const empty = {
   padding: "28px 16px",
   color: colors.muted,
   textAlign: "center",
+};
+
+const restDayTitle = {
+  ...type.sectionTitle,
 };
 
 const emptyActions = {
@@ -1619,11 +1788,13 @@ const timerStart = {
 
 const alertBtn = {
   alignSelf: "center",
-  width: 30,
   height: 30,
-  padding: 0,
-  display: "grid",
-  placeItems: "center",
+  padding: "0 10px 0 8px",
+  display: "inline-flex",
+  alignItems: "center",
+  gap: 5,
+  fontSize: 12.5,
+  fontWeight: 550,
   borderRadius: radii.pill,
   background: "transparent",
   borderColor: "transparent",
@@ -1727,30 +1898,6 @@ const wellLabel = {
   fontWeight: 500,
 };
 
-const coachCard = {
-  border: `1px solid ${tint(colors.brand, 0.2)}`,
-  borderRadius: radii.lg,
-  background: tint(colors.brand, 0.06),
-  padding: 12,
-  display: "grid",
-  gap: 8,
-};
-
-const coachToggle = {
-  width: "100%",
-  display: "flex",
-  justifyContent: "space-between",
-  gap: 12,
-  alignItems: "flex-start",
-  textAlign: "left",
-  border: 0,
-  borderRadius: 0,
-  background: "transparent",
-  padding: 0,
-  color: "inherit",
-  fontWeight: 400,
-};
-
 const coachLabel = {
   display: "block",
   color: colors.brand,
@@ -1766,32 +1913,6 @@ const deloadTag = {
   background: tint(colors.warning, 0.14),
   fontSize: 11,
   fontWeight: 600,
-};
-
-const coachTitle = {
-  ...type.number,
-  display: "block",
-  marginTop: 2,
-  color: colors.text,
-  fontSize: 20,
-  fontWeight: 650,
-  lineHeight: 1.25,
-};
-
-const coachBadge = {
-  flex: "0 0 auto",
-  color: colors.brand,
-  fontSize: 13,
-  fontWeight: 500,
-  whiteSpace: "nowrap",
-  paddingTop: 2,
-};
-
-const coachDetail = {
-  ...type.body,
-  margin: 0,
-  fontSize: 13,
-  lineHeight: 1.45,
 };
 
 const coachWarmupBlock = {
@@ -1842,35 +1963,6 @@ const miniCheckBoxDone = {
   opacity: 1,
 };
 
-const coachContextNote = {
-  ...type.meta,
-  margin: 0,
-  fontSize: 12,
-};
-
-const coachPlanRow = {
-  display: "flex",
-  justifyContent: "space-between",
-  alignItems: "baseline",
-  gap: 4,
-  columnGap: 12,
-  flexWrap: "wrap",
-  paddingTop: 8,
-  borderTop: `1px solid ${tint(colors.brand, 0.14)}`,
-};
-
-const coachPlan = {
-  ...type.meta,
-  ...type.number,
-};
-
-const coachAction = {
-  ...type.number,
-  color: colors.text,
-  fontSize: 14,
-  fontWeight: 600,
-};
-
 const liveCoachBox = {
   border: "1px solid",
   borderRadius: radii.md,
@@ -1890,19 +1982,6 @@ const liveCoachDetail = {
   color: colors.textSoft,
   fontSize: 13,
   lineHeight: 1.4,
-};
-
-const noteBox = {
-  border: `1px solid ${colors.borderSoft}`,
-  borderRadius: radii.lg,
-  background: colors.surfaceSoft,
-  padding: "10px 12px",
-};
-
-const noteText = {
-  ...type.body,
-  margin: "4px 0 0",
-  fontSize: 13,
 };
 
 const variationPanel = {
@@ -1931,32 +2010,11 @@ const variationChip = {
   fontWeight: 500,
 };
 
-const workingSetHeader = {
-  display: "flex",
-  justifyContent: "space-between",
-  alignItems: "baseline",
-  gap: 10,
-  paddingTop: 12,
-  borderTop: `1px solid ${colors.borderSoft}`,
-};
-
-const workingSetLabel = {
-  color: colors.text,
-  fontSize: 14,
-  fontWeight: 600,
-};
-
-const workingSetMeta = {
-  color: colors.muted,
-  fontSize: 12,
-  textAlign: "right",
-};
-
 const setGrid = {
   display: "grid",
-  gridTemplateColumns: "28px minmax(0, 1fr) minmax(0, 1fr) 34px",
+  gridTemplateColumns: "22px minmax(0, 1fr) minmax(0, 1fr) 46px",
   alignItems: "center",
-  gap: 8,
+  gap: 6,
 };
 
 const setColumns = {
@@ -1991,10 +2049,113 @@ const setInput = {
   textAlign: "center",
 };
 
-const removeSetBtn = {
-  width: 34,
-  height: 34,
+const setDoneBtn = {
+  width: 44,
+  height: 46,
   padding: 0,
+  fontSize: 18,
+  color: colors.mutedStrong,
+  background: colors.surfaceSoft,
+};
+
+const setDoneBtnOn = {
+  color: colors.inverse,
+  background: colors.success,
+  borderColor: colors.success,
+};
+
+const coachLine = {
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "space-between",
+  gap: 10,
+  padding: "8px 10px",
+  borderRadius: radii.md,
+  background: tint(colors.brand, 0.06),
+};
+
+const coachLineText = {
+  display: "grid",
+  gap: 1,
+  minWidth: 0,
+};
+
+const coachHeadline = {
+  ...type.number,
+  color: colors.text,
+  fontSize: 16,
+  fontWeight: 650,
+};
+
+const coachSummary = {
+  ...type.meta,
+  fontSize: 12.5,
+};
+
+const coachFirstTime = {
+  ...type.meta,
+  margin: 0,
+};
+
+const coachMore = {
+  flex: "0 0 auto",
+  padding: "5px 10px",
+  fontSize: 12.5,
+  fontWeight: 550,
+  color: colors.brand,
+  background: "transparent",
+  borderColor: tint(colors.brand, 0.3),
+  borderRadius: radii.pill,
+};
+
+const coachDetails = {
+  display: "grid",
+  gap: 8,
+  padding: "2px 2px 0",
+};
+
+const coachDetailText = {
+  ...type.body,
+  margin: 0,
+  fontSize: 13,
+  lineHeight: 1.45,
+};
+
+const liftNote = {
+  ...type.meta,
+  margin: "-4px 0 0",
+  fontSize: 12.5,
+};
+
+const liftNoteLabel = {
+  color: colors.textSoft,
+  fontWeight: 600,
+};
+
+const restFloat = {
+  zIndex: 70,
+  display: "flex",
+  alignItems: "center",
+  gap: 8,
+  padding: "8px 8px 8px 14px",
+  border: `1px solid ${tint(colors.brand, 0.35)}`,
+  borderRadius: radii.pill,
+  background: colors.surface,
+  boxShadow: `0 10px 30px ${colors.shadow}`,
+};
+
+const restFloatTime = {
+  ...type.tabular,
+  color: colors.brand,
+  fontSize: 18,
+  fontWeight: 700,
+  minWidth: 46,
+};
+
+const restFloatBtn = {
+  padding: "6px 10px",
+  fontSize: 13,
+  borderRadius: radii.pill,
 };
 
 const addSetBtn = {

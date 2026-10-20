@@ -6,7 +6,7 @@ const MAX_MUSCLES = 6;
 
 // Home's "This week" card. `summary` comes from buildWeeklySummary; `plannedDays` is the
 // number of lifting days in the Program.
-export default function WeekSummary({ summary, plannedDays, units }) {
+export default function WeekSummary({ summary, plannedDays, units, className }) {
   if (!summary?.hasHistory) return null;
   // Sets and volume compare with last week at this point; muscle ticks show last week's totals.
   const { thisWeek, lastWeek, lastWeekSoFar: soFar, streak } = summary;
@@ -16,7 +16,7 @@ export default function WeekSummary({ summary, plannedDays, units }) {
   const volumeChange = soFar.volume > 0 ? Math.round(((thisWeek.volume - soFar.volume) / soFar.volume) * 100) : null;
 
   return (
-    <section style={card} aria-label="This week">
+    <section className={className} style={card} aria-label="This week">
       <div style={header}>
         <h2 style={type.sectionTitle}>This week</h2>
         {streak >= 2 && <span style={streakPill}>{streak}-week streak</span>}
@@ -70,7 +70,13 @@ export default function WeekSummary({ summary, plannedDays, units }) {
             </div>
           ))}
           <p style={legend}>
-            Sets per muscle group <span style={legendTick} aria-hidden="true" /> last week&apos;s total
+            Sets this week
+            {muscles.some((muscle) => muscle.lastSets > 0) && (
+              <>
+                {" · "}
+                <span style={legendTick} aria-hidden="true" /> last week
+              </>
+            )}
           </p>
         </div>
       )}
@@ -93,7 +99,7 @@ function Stat({ label, value, suffix, note, tone }) {
 }
 
 function describeChange(change, last, text) {
-  if (!last) return "-";
+  if (!last) return "none last wk";
   if (change === 0) return "same as last";
   return `${text} vs last`;
 }

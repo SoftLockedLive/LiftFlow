@@ -9,6 +9,8 @@ import { colors, radii, tint, type } from "../lib/theme";
 import { formatWeight, fromDisplay, toInputValue, unitLabel, useUnits } from "../lib/units";
 
 const EMPTY_FORM = { id: "", exercise: "", weight: "", reps: "", original: null };
+// Few records fit on screen without a search box.
+const SEARCH_AFTER = 8;
 
 export default function PRs() {
   const [workouts, setWorkouts] = useState([]);
@@ -19,6 +21,8 @@ export default function PRs() {
   const [search, setSearch] = useState("");
   const [openGroups, setOpenGroups] = useState({});
   const [confirmDeleteId, setConfirmDeleteId] = useState(null);
+  const [formOpen, setFormOpen] = useState(false);
+  const [loaded, setLoaded] = useState(false);
   const units = useUnits();
   const formRef = useRef(null);
   const exerciseInputRef = useRef(null);
@@ -27,6 +31,7 @@ export default function PRs() {
     const timer = window.setTimeout(() => {
       setWorkouts(getWorkouts());
       setManualPrs(getManualPRs());
+      setLoaded(true);
     }, 0);
 
     return () => window.clearTimeout(timer);
@@ -46,7 +51,12 @@ export default function PRs() {
     // A zero or negative weight would be stored but never shown as a record.
     if (!(weight > 0)) return;
     setManualPrs(upsertManualPR({ id: form.id, exercise: form.exercise, weight, reps: form.reps }));
+    closeForm();
+  }
+
+  function closeForm() {
     setForm(EMPTY_FORM);
+    setFormOpen(false);
   }
 
   function editPR(pr) {
@@ -58,87 +68,104 @@ export default function PRs() {
       reps: pr.reps === "" || pr.reps === undefined ? "" : String(pr.reps),
       original: { weight: Number(pr.weight || 0), text, units },
     });
-    // The form sits above the list; bring it into view so Edit visibly does something on a phone.
-    formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
-    exerciseInputRef.current?.focus({ preventScroll: true });
+    setFormOpen(true);
+    // The form opens above the list; bring it into view so Edit visibly does something on a phone.
+    window.setTimeout(() => {
+      formRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+      exerciseInputRef.current?.focus({ preventScroll: true });
+    }, 0);
   }
 
-  const editing = Boolean(form.id || form.original);
+  // Saved data loads after mount; render nothing until then so the page never flashes its empty state.
+  if (!loaded) return <div style={wrap} />;
 
   return (
     <div style={wrap}>
       <header style={pageHeader}>
-        <p style={type.eyebrow}>Personal records</p>
-        <h1 style={type.pageTitle}>PRs</h1>
+        <div>
+          <p style={type.eyebrow}>Personal records</p>
+          <h1 style={type.pageTitle}>PRs</h1>
+        </div>
+        {!formOpen && (
+          <button
+            type="button"
+            onClick={() => {
+              setFormOpen(true);
+              window.setTimeout(() => exerciseInputRef.current?.focus(), 0);
+            }}
+          >
+            + Add a PR
+          </button>
+        )}
       </header>
 
-      <section ref={formRef} style={formCard}>
-        <div style={{ display: "grid", gap: 4 }}>
-          <h2 style={type.sectionTitle}>{form.id ? "Edit PR" : "Add a PR"}</h2>
-          <p style={formNote}>
-            For PRs you hit but didn&apos;t log. A manual PR overrides your logged sets until you log something heavier.
-          </p>
-        </div>
-        <label style={field}>
-          <span style={fieldLabel}>Exercise</span>
-          <input
-            ref={exerciseInputRef}
-            placeholder="e.g. Bench Press"
-            value={form.exercise}
-            onChange={(event) => setForm({ ...form, exercise: event.target.value })}
-          />
-        </label>
-        <div style={fieldRow}>
+      {formOpen && (
+        <section ref={formRef} style={formCard}>
+          <div style={{ display: "grid", gap: 4 }}>
+            <h2 style={type.sectionTitle}>{form.id ? "Edit PR" : "Add a PR"}</h2>
+            <p style={formNote}>For a PR you hit but didn&apos;t log. It counts until you log something heavier.</p>
+          </div>
           <label style={field}>
-            <span style={fieldLabel}>Weight ({unitLabel(units)})</span>
+            <span style={fieldLabel}>Exercise</span>
             <input
-              type="number"
-              inputMode="decimal"
-              placeholder={units === "kg" ? "100" : "225"}
-              value={form.weight}
-              onChange={(event) => setForm({ ...form, weight: event.target.value })}
+              ref={exerciseInputRef}
+              placeholder="e.g. Bench Press"
+              value={form.exercise}
+              onChange={(event) => setForm({ ...form, exercise: event.target.value })}
             />
           </label>
-          <label style={field}>
-            <span style={fieldLabel}>Reps</span>
-            <input
-              type="number"
-              inputMode="numeric"
-              placeholder="1"
-              value={form.reps}
-              onChange={(event) => setForm({ ...form, reps: event.target.value })}
-            />
-          </label>
-        </div>
-        <div style={formActions}>
-          {editing && (
-            <button type="button" onClick={() => setForm(EMPTY_FORM)} style={fullButton}>
+          <div style={fieldRow}>
+            <label style={field}>
+              <span style={fieldLabel}>Weight ({unitLabel(units)})</span>
+              <input
+                type="number"
+                inputMode="decimal"
+                placeholder={units === "kg" ? "e.g. 100" : "e.g. 225"}
+                value={form.weight}
+                onChange={(event) => setForm({ ...form, weight: event.target.value })}
+              />
+            </label>
+            <label style={field}>
+              <span style={fieldLabel}>Reps</span>
+              <input
+                type="number"
+                inputMode="numeric"
+                placeholder="e.g. 5"
+                value={form.reps}
+                onChange={(event) => setForm({ ...form, reps: event.target.value })}
+              />
+            </label>
+          </div>
+          <div style={formActions}>
+            <button type="button" onClick={closeForm} style={fullButton}>
               Cancel
             </button>
-          )}
-          <button type="button" className="primary" onClick={savePR} style={fullButton}>
-            {form.id ? "Save PR" : "Add PR"}
-          </button>
-        </div>
-      </section>
+            <button type="button" className="primary" onClick={savePR} style={fullButton}>
+              {form.id ? "Save PR" : "Add PR"}
+            </button>
+          </div>
+        </section>
+      )}
 
       <section style={{ display: "grid", gap: 10 }}>
-        <h2 style={type.sectionTitle}>Records</h2>
-        <input
-          aria-label="Search PRs"
-          placeholder="Search PRs"
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-        />
+        {prs.length > SEARCH_AFTER && (
+          <input
+            aria-label="Search PRs"
+            placeholder="Search PRs"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+          />
+        )}
 
         {prs.length === 0 ? (
-          <div style={{ ...card, ...emptyState }}>No PRs recorded yet. Add your first PR above.</div>
+          <div style={{ ...card, ...emptyState }}>No PRs yet. Your best sets show up here as you log workouts.</div>
         ) : groupedPrs.length === 0 ? (
           <div style={{ ...card, ...emptyState }}>No PRs match your search.</div>
         ) : (
           <div style={groupList}>
             {groupedPrs.map((group, groupIndex) => {
-              const expanded = openGroups[group.id] === true;
+              // Groups start open: the records are what this page is for.
+              const expanded = openGroups[group.id] !== false;
 
               return (
                 <section key={group.id} style={{ ...groupItem, ...(groupIndex === 0 ? { borderTop: 0 } : {}) }}>
@@ -260,8 +287,10 @@ const wrap = {
 };
 
 const pageHeader = {
-  display: "grid",
-  gap: 6,
+  display: "flex",
+  justifyContent: "space-between",
+  alignItems: "flex-end",
+  gap: 12,
   padding: "8px 0 4px",
 };
 

@@ -42,15 +42,20 @@ export default function Profile() {
 
   useEffect(() => {
     if (!saveState) return undefined;
-    const timer = window.setTimeout(() => setSaveState(""), 2200);
+    const timer = window.setTimeout(() => setSaveState(""), 1600);
     return () => window.clearTimeout(timer);
   }, [saveState]);
 
-  function update(field, value) {
-    setProfile((prev) => ({
-      ...prev,
-      [field]: value,
-    }));
+  // Progress links to /profile#goals; the page renders after storage loads, so scroll then.
+  useEffect(() => {
+    if (loaded && window.location.hash === "#goals") document.getElementById("goals")?.scrollIntoView();
+  }, [loaded]);
+
+  // Every edit saves straight away, like the rest of the app. `patch` is { field: value }.
+  function update(patch) {
+    const next = { ...profile, ...patch };
+    setProfile(next);
+    persist(next, exact);
   }
 
   // Switching units re-expresses the typed weights in the new unit (same quantity).
@@ -64,22 +69,20 @@ export default function Profile() {
     });
     setProfile(next);
     setExact(pinned);
+    persist(next, pinned);
   }
 
-  function save() {
-    const lbProfile = fromForm(profile, stored, exact);
-    const normalized = {
+  // Saves the form without rewriting it, so what's being typed ("102.") stays as typed.
+  function persist(form, pins) {
+    const lbProfile = fromForm(form, stored, pins);
+    const saved = saveProfile({
       ...lbProfile,
-      sex: normalizeSex(profile.sex),
+      sex: normalizeSex(form.sex),
       bodyweight: lbProfile.bodyweight || lbProfile.weight || "",
-    };
-
-    const saved = saveProfile(normalized);
+    });
     setStored(saved);
-    setExact({});
-    setProfile(toForm(saved));
     window.dispatchEvent(new Event("liftflow-profile-updated"));
-    setSaveState("Profile saved");
+    setSaveState("Saved");
   }
 
   function handlePhoto(event) {
@@ -104,7 +107,7 @@ export default function Profile() {
         ctx.fillStyle = "#000";
         ctx.fillRect(0, 0, size, size);
         ctx.drawImage(image, x, y, width, height);
-        update("photo", canvas.toDataURL("image/jpeg", 0.78));
+        update({ photo: canvas.toDataURL("image/jpeg", 0.78) });
       };
       image.src = reader.result;
     };
@@ -135,27 +138,34 @@ export default function Profile() {
     <div style={wrap}>
       <header className="profile-header" style={header}>
         <h1 style={type.pageTitle}>Profile</h1>
-        <button type="button" className="primary" onClick={save} style={saveTop}>
-          Save
-        </button>
+        <span style={saveNotice} role="status">
+          {saveState ? `✓ ${saveState}` : "Changes save automatically"}
+        </span>
       </header>
-
-      {saveState && (
-        <div style={saveNotice} role="status">
-          {saveState}
-        </div>
-      )}
 
       <section style={card} aria-label="Stats">
         <div className="profile-stats" style={statsGrid}>
           <Stat
             label="Big 3"
-            value={formatWeight(total, units, { unit: false, grouping: true })}
-            unit={label}
+            value={total > 0 ? formatWeight(total, units, { unit: false, grouping: true }) : "--"}
+            unit={total > 0 ? label : ""}
+            note={total > 0 ? "Bench + squat + deadlift" : "Log the big 3 to see it"}
             color={colors.brand}
             icon={ICONS.dumbbell}
           />
-          <Stat label="DOTS" value={dotsScore || "--"} color={colors.violet} icon={ICONS.award} />
+          <Stat
+            label="DOTS"
+            value={dotsScore || "--"}
+            note={
+              dotsScore
+                ? "Strength for your bodyweight"
+                : !normalizeSex(profile.sex) && total > 0
+                  ? "Set sex below to calculate"
+                  : "Needs big 3 and weight"
+            }
+            color={colors.violet}
+            icon={ICONS.award}
+          />
           <Stat
             label="Lean mass"
             color={colors.success}
@@ -191,20 +201,21 @@ export default function Profile() {
           <Field
             label="Full name"
             value={profile.name || ""}
-            onChange={(event) => update("name", event.target.value)}
+            onChange={(event) => update({ name: event.target.value })}
           />
           <div className="field-row" style={fieldRow}>
             <Field
               label="Age"
               type="number"
               value={profile.age || ""}
-              onChange={(event) => update("age", event.target.value)}
+              onChange={(event) => update({ age: event.target.value })}
             />
             <SelectField
               label="Sex"
               value={normalizeSex(profile.sex)}
-              onChange={(event) => update("sex", event.target.value)}
+              onChange={(event) => update({ sex: event.target.value })}
             >
+              <option value="">Not set</option>
               <option value="male">Male</option>
               <option value="female">Female</option>
             </SelectField>
@@ -213,7 +224,7 @@ export default function Profile() {
             <SelectField
               label="Goal"
               value={profile.goal || "strength"}
-              onChange={(event) => update("goal", event.target.value)}
+              onChange={(event) => update({ goal: event.target.value })}
             >
               <option value="strength">Strength</option>
               <option value="hypertrophy">Hypertrophy</option>
@@ -222,7 +233,7 @@ export default function Profile() {
             <SelectField
               label="Experience"
               value={profile.experience || "beginner"}
-              onChange={(event) => update("experience", event.target.value)}
+              onChange={(event) => update({ experience: event.target.value })}
             >
               <option value="beginner">Beginner</option>
               <option value="intermediate">Intermediate</option>
@@ -234,8 +245,9 @@ export default function Profile() {
         <Panel title="Body metrics">
           <Field
             label="Height"
+            placeholder={units === "kg" ? "e.g. 178 cm" : `e.g. 5'10"`}
             value={profile.height || ""}
-            onChange={(event) => update("height", event.target.value)}
+            onChange={(event) => update({ height: event.target.value })}
           />
           <div className="field-row" style={fieldRow}>
             <Field
@@ -243,10 +255,7 @@ export default function Profile() {
               type="number"
               inputMode="decimal"
               value={profile.weight || profile.bodyweight || ""}
-              onChange={(event) => {
-                update("weight", event.target.value);
-                update("bodyweight", event.target.value);
-              }}
+              onChange={(event) => update({ weight: event.target.value, bodyweight: event.target.value })}
             />
             <SelectField label="Units" value={units} onChange={(event) => changeUnits(event.target.value)}>
               <option value="lbs">Pounds (lb)</option>
@@ -259,41 +268,38 @@ export default function Profile() {
               type="number"
               inputMode="decimal"
               value={profile.startWeight || ""}
-              onChange={(event) => update("startWeight", event.target.value)}
+              onChange={(event) => update({ startWeight: event.target.value })}
             />
             <Field
               label="Body fat %"
               type="number"
               value={profile.bodyFat || ""}
-              onChange={(event) => update("bodyFat", event.target.value)}
+              onChange={(event) => update({ bodyFat: event.target.value })}
             />
           </div>
         </Panel>
 
         <Panel title="PRs">
-          <p style={panelNote}>
-            Your PRs come from logged workouts and the PRs page. Hit a PR you didn&apos;t log? Add it there and it
-            counts until you log something heavier.
-          </p>
+          <p style={panelNote}>PRs update from your workouts. Add any you hit but didn&apos;t log.</p>
           <button type="button" onClick={() => router.push("/prs")} style={panelButton}>
             Manage PRs
           </button>
         </Panel>
 
-        <Panel title="Goals">
+        <Panel title="Goals" id="goals">
           <div className="field-row" style={fieldRow}>
             <Field
               label={`Goal weight (${label})`}
               type="number"
               inputMode="decimal"
               value={profile.goalWeight || ""}
-              onChange={(event) => update("goalWeight", event.target.value)}
+              onChange={(event) => update({ goalWeight: event.target.value })}
             />
             <Field
               label="Goal body fat %"
               type="number"
               value={profile.goalBodyFat || ""}
-              onChange={(event) => update("goalBodyFat", event.target.value)}
+              onChange={(event) => update({ goalBodyFat: event.target.value })}
             />
           </div>
           <div className="field-row" style={fieldRow}>
@@ -302,14 +308,14 @@ export default function Profile() {
               type="number"
               inputMode="decimal"
               value={profile.goalBench || ""}
-              onChange={(event) => update("goalBench", event.target.value)}
+              onChange={(event) => update({ goalBench: event.target.value })}
             />
             <Field
               label={`Goal squat (${label})`}
               type="number"
               inputMode="decimal"
               value={profile.goalSquat || ""}
-              onChange={(event) => update("goalSquat", event.target.value)}
+              onChange={(event) => update({ goalSquat: event.target.value })}
             />
           </div>
           <Field
@@ -317,7 +323,7 @@ export default function Profile() {
             type="number"
             inputMode="decimal"
             value={profile.goalDeadlift || ""}
-            onChange={(event) => update("goalDeadlift", event.target.value)}
+            onChange={(event) => update({ goalDeadlift: event.target.value })}
           />
         </Panel>
       </section>
@@ -347,7 +353,7 @@ const ICONS = {
   trend: <path d="m3 17 6-6 4 4 8-8M14 7h7v7" />,
 };
 
-function Stat({ label, value, unit, color, icon }) {
+function Stat({ label, value, unit, note, color, icon }) {
   return (
     <div style={statCard}>
       <span style={statLabel}>
@@ -372,6 +378,7 @@ function Stat({ label, value, unit, color, icon }) {
         {value}
         {unit ? <span style={statUnit}> {unit}</span> : null}
       </strong>
+      {note && <span style={statNote}>{note}</span>}
     </div>
   );
 }
@@ -404,9 +411,9 @@ function fromForm(form, saved, exact) {
   return lb;
 }
 
-function Panel({ title, children }) {
+function Panel({ title, id, children }) {
   return (
-    <section style={panel}>
+    <section style={panel} id={id}>
       <h2 style={type.sectionTitle}>{title}</h2>
       <div style={panelBody}>{children}</div>
     </section>
@@ -444,18 +451,10 @@ const header = {
   padding: "8px 0 4px",
 };
 
-const saveTop = {
-  minWidth: 88,
-};
-
 const saveNotice = {
-  border: `1px solid ${tint(colors.success, 0.3)}`,
-  borderRadius: radii.lg,
-  background: tint(colors.success, 0.08),
-  color: colors.success,
-  padding: "10px 14px",
-  fontSize: 14,
-  fontWeight: 500,
+  ...type.meta,
+  fontSize: 12.5,
+  whiteSpace: "nowrap",
 };
 
 const card = {
@@ -494,6 +493,12 @@ const iconChip = {
   display: "grid",
   placeItems: "center",
   flex: "0 0 auto",
+};
+
+const statNote = {
+  ...type.meta,
+  fontSize: 11.5,
+  lineHeight: 1.3,
 };
 
 const statValue = {

@@ -3,12 +3,21 @@ import { ColorModeSetting } from "../components/ColorMode";
 import ConfirmDialog from "../components/ConfirmDialog";
 import { downloadBackup, importBackup, STORAGE_PREFIX } from "../lib/backup";
 import { feedbackMailto, SUPPORT_EMAIL } from "../lib/feedback";
+import { getProfile, saveProfile } from "../lib/profile";
 import { colors, radii, tint, type } from "../lib/theme";
+import { normalizeUnits, UNITS_EVENT, useUnits } from "../lib/units";
 
 export default function Settings() {
   const fileRef = useRef(null);
   const [status, setStatus] = useState("");
   const [confirmReset, setConfirmReset] = useState(false);
+  const units = useUnits();
+
+  // Weights are stored in lb, so switching only changes how they're shown and typed.
+  function changeUnits(value) {
+    saveProfile({ ...getProfile(), units: normalizeUnits(value) });
+    window.dispatchEvent(new Event(UNITS_EVENT));
+  }
 
   function showStatus(message) {
     setStatus(message);
@@ -78,9 +87,28 @@ export default function Settings() {
           <SectionTitle color={colors.violet} icon={<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z" />}>
             Appearance
           </SectionTitle>
-          <p style={copy}>Choose dark or light, or pick System to follow your device. Saved on this device only.</p>
+          <p style={copy}>Dark, light, or System to follow your device.</p>
         </div>
         <ColorModeSetting />
+        <div style={unitsRow}>
+          <span style={unitsLabel}>Weights in</span>
+          <div style={unitToggle} role="group" aria-label="Units">
+            {[
+              ["lbs", "Pounds (lb)"],
+              ["kg", "Kilograms (kg)"],
+            ].map(([value, label]) => (
+              <button
+                key={value}
+                type="button"
+                aria-pressed={units === value}
+                onClick={() => changeUnits(value)}
+                style={{ ...unitOption, ...(units === value ? unitOptionOn : {}) }}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
       </section>
 
       <section style={card}>
@@ -268,6 +296,48 @@ const copyBtn = {
   flex: "0 0 auto",
   padding: "6px 10px",
   fontSize: 13,
+};
+
+const unitsRow = {
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "space-between",
+  gap: 12,
+  flexWrap: "wrap",
+  maxWidth: 460,
+  paddingTop: 12,
+  borderTop: `1px solid ${colors.borderSoft}`,
+};
+
+const unitsLabel = {
+  color: colors.textSoft,
+  fontSize: 14,
+  fontWeight: 550,
+};
+
+const unitToggle = {
+  display: "flex",
+  gap: 4,
+  padding: 3,
+  borderRadius: radii.md,
+  border: `1px solid ${colors.border}`,
+  background: colors.surfaceSoft,
+};
+
+const unitOption = {
+  minHeight: 34,
+  padding: "6px 12px",
+  border: 0,
+  borderRadius: radii.sm,
+  background: "transparent",
+  color: colors.muted,
+  fontSize: 13,
+};
+
+const unitOptionOn = {
+  background: tint(colors.brand, 0.14),
+  color: colors.brand,
+  fontWeight: 650,
 };
 
 const hiddenInput = {

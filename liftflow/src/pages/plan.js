@@ -13,7 +13,11 @@ import {
   RECOVERY_TEMPLATES,
   buildDayFromTemplate,
   buildPlanFromTemplate,
+  isTemplateCue,
 } from "../lib/programTemplates";
+import { inferMuscleGroup } from "../lib/prRecords";
+import { getTodayName } from "../lib/today";
+import { normalizeExerciseName } from "../lib/workoutAnalytics";
 
 const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 
@@ -35,7 +39,10 @@ export default function Plan() {
   const [warmupReps, setWarmupReps] = useState("");
   const [warmupTime, setWarmupTime] = useState("");
   const [warmupNote, setWarmupNote] = useState("");
-  const [muscleGroup, setMuscleGroup] = useState("chest");
+  const [muscleGroup, setMuscleGroup] = useState("other");
+  // Muscle group follows the exercise name until the user picks one.
+  const [muscleTouched, setMuscleTouched] = useState(false);
+  const [alsoSaveCustom, setAlsoSaveCustom] = useState(false);
   const [editingId, setEditingId] = useState(null);
   const [editingWarmupId, setEditingWarmupId] = useState(null);
   const [customExercises, setCustomExercises] = useState([]);
@@ -56,8 +63,10 @@ export default function Plan() {
   useEffect(() => {
     const timer = window.setTimeout(() => {
       const savedPlan = getPlan();
+      const today = getTodayName();
       setPlan(savedPlan);
-      setDayName(savedPlan.__meta?.Monday?.name || "");
+      setSelectedDay(today);
+      setDayName(savedPlan.__meta?.[today]?.name || "");
       setCustomExercises(getCustomExercises());
       setSavedSplits(getSavedSplits());
       setLoaded(true);
@@ -143,8 +152,55 @@ export default function Plan() {
 
     setPlan(updated);
     savePlan(updated);
+    if (!editingId && alsoSaveCustom) {
+      setCustomExercises(
+        upsertCustomExercise({
+          exercise,
+          muscleGroup,
+          loadType,
+          sets,
+          reps: targetValue,
+          targetType,
+          duration: targetType === "time" ? targetValue : "",
+          note: stretches,
+          stretches,
+        }),
+      );
+    }
     clearForm();
     setEditorOpen(false);
+  }
+
+  function changeExerciseName(value) {
+    setExercise(value);
+    if (muscleTouched) return;
+    const group = inferMuscleGroup(value);
+    if (group !== "other") setMuscleGroup(group);
+  }
+
+  // A suggestion from the library, the user's exercises or the program fills in the whole form.
+  function applySuggestion(lift) {
+    setExercise(lift.exercise);
+    setMuscleGroup(lift.muscleGroup || inferMuscleGroup(lift.exercise));
+    setMuscleTouched(true);
+    setTargetType(lift.targetType === "time" ? "time" : "reps");
+    setSets(String(lift.sets || "3"));
+    if (lift.targetType === "time") setDuration(String(lift.duration || lift.reps || ""));
+    else setReps(String(lift.reps || "8-12"));
+    setLoadType(
+      normalizeLoadType(lift.loadType) === inferLoadType(lift.exercise) ? "" : normalizeLoadType(lift.loadType),
+    );
+  }
+
+  function moveLift(id, direction) {
+    const dayPlan = Array.isArray(plan[selectedDay]) ? [...plan[selectedDay]] : [];
+    const from = dayPlan.findIndex((lift) => lift.id === id);
+    const to = from + direction;
+    if (from === -1 || to < 0 || to >= dayPlan.length) return;
+    [dayPlan[from], dayPlan[to]] = [dayPlan[to], dayPlan[from]];
+    const updated = { ...plan, [selectedDay]: dayPlan };
+    setPlan(updated);
+    savePlan(updated);
   }
 
   function addExerciseToDay(lift) {
@@ -213,7 +269,17 @@ export default function Plan() {
     setDuration("");
     setStretches("");
     setLoadType("");
-    setMuscleGroup("chest");
+    setMuscleGroup("other");
+    setMuscleTouched(false);
+    setAlsoSaveCustom(false);
+  }
+
+  // A new lift starts at a common 3 x 8-12 so typing a name is enough.
+  function openNewLift() {
+    clearForm();
+    setSets("3");
+    setReps("8-12");
+    setEditorOpen(true);
   }
 
   function clearWarmupForm() {
@@ -238,6 +304,7 @@ export default function Plan() {
     // Custom exercises store "" for Auto; keep it so a rename re-infers the type.
     setLoadType(normalizeLoadType(lift.loadType));
     setMuscleGroup(lift.muscleGroup || "other");
+    setMuscleTouched(true);
   }
 
   function startEdit(lift) {
@@ -254,6 +321,7 @@ export default function Plan() {
     const storedType = normalizeLoadType(lift.loadType);
     setLoadType(storedType && storedType !== inferLoadType(lift.exercise || lift.baseExercise) ? storedType : "");
     setMuscleGroup(lift.muscleGroup || "other");
+    setMuscleTouched(true);
   }
 
   function saveWarmupMovement() {
@@ -452,22 +520,14 @@ export default function Plan() {
   const defaultLibrary = filterExerciseLibrary(DEFAULT_EXERCISES, librarySearch, libraryGroup);
   const customLibrary = filterExerciseLibrary(customExercises, librarySearch, libraryGroup);
 
+  // Warmups are added from the Warmup card and new exercises from Add lift, so they aren't tools.
   const tools = [
-    { id: "templates", label: "Split templates", hint: "Swap in a full weekly program" },
-    { id: "days", label: "Day templates", hint: `Fill ${selectedDay} from a preset` },
-    { id: "library", label: "Exercise library", hint: "Browse and add exercises" },
-    { id: "warmup", label: "Warmup", hint: "Add warmup movements" },
-    {
-      id: "create",
-      label: "Custom exercise",
-      hint: "Create a reusable exercise",
-      onClick: () => {
-        clearForm();
-        setEditorOpen(true);
-      },
-    },
-    { id: "saved", label: "Saved splits", hint: "Save or restore your week" },
+    { id: "templates", label: "Split templates", hint: "Replace your whole week with a ready-made one" },
+    { id: "days", label: "Day templates", hint: `Fill just ${selectedDay} from a preset` },
+    { id: "library", label: "Exercise library", hint: "Browse exercises, including ones you saved" },
+    { id: "saved", label: "My saved weeks", hint: "Keep a copy of this week, or bring one back" },
   ];
+  const suggestions = editorOpen && !editingId ? buildSuggestions(exercise, customExercises, plan) : [];
 
   // Saved data loads after mount; render nothing until then so the page never flashes its empty state.
   if (!loaded) return <div style={wrap} />;
@@ -479,9 +539,6 @@ export default function Plan() {
           <p style={{ ...type.eyebrow, color: colors.brand }}>Program</p>
           <h1 style={type.pageTitle}>Your training split</h1>
         </div>
-        <span style={count}>
-          {todayPlan.length} lift{todayPlan.length === 1 ? "" : "s"}
-        </span>
       </header>
 
       <div style={dayRow} role="group" aria-label="Day">
@@ -517,14 +574,7 @@ export default function Plan() {
               {selectedDay} · {recovery ? "Recovery" : `${todayPlan.length} lift${todayPlan.length === 1 ? "" : "s"}`}
             </p>
           </div>
-          <button
-            type="button"
-            onClick={() => {
-              clearForm();
-              setEditorOpen(true);
-            }}
-            style={smallBtn}
-          >
+          <button type="button" onClick={openNewLift} style={smallBtn}>
             Add lift
           </button>
         </div>
@@ -556,13 +606,7 @@ export default function Plan() {
         ) : todayPlan.length === 0 ? (
           <div style={empty}>
             <span>No exercises for {selectedDay} yet.</span>
-            <button
-              type="button"
-              onClick={() => {
-                clearForm();
-                setEditorOpen(true);
-              }}
-            >
+            <button type="button" onClick={openNewLift}>
               Add lift
             </button>
           </div>
@@ -584,20 +628,39 @@ export default function Plan() {
                         {formatLoadType(profile.type)} · {formatExerciseTarget(lift)}
                       </span>
                     </p>
-                    {(lift.note || lift.stretches) && <p style={noteText}>{lift.note || lift.stretches}</p>}
+                    {(lift.note || lift.stretches) && (
+                      <p style={noteText}>
+                        <span style={noteLabel}>
+                          {isTemplateCue(lift.note || lift.stretches) ? "Warm-up" : "Note"}:
+                        </span>{" "}
+                        {lift.note || lift.stretches}
+                      </p>
+                    )}
                   </div>
 
                   <div style={actions}>
-                    <button type="button" onClick={() => startEdit(lift)} style={smallBtn}>
-                      Edit
+                    <button
+                      type="button"
+                      className="ghost"
+                      onClick={() => moveLift(lift.id, -1)}
+                      disabled={index === 0}
+                      style={moveBtn}
+                      aria-label={`Move ${lift.exercise} up`}
+                    >
+                      ↑
                     </button>
                     <button
                       type="button"
-                      className="danger"
-                      onClick={() => confirmDeleteExercise(lift.id)}
-                      style={smallBtn}
+                      className="ghost"
+                      onClick={() => moveLift(lift.id, 1)}
+                      disabled={index === todayPlan.length - 1}
+                      style={moveBtn}
+                      aria-label={`Move ${lift.exercise} down`}
                     >
-                      Remove
+                      ↓
+                    </button>
+                    <button type="button" onClick={() => startEdit(lift)} style={smallBtn}>
+                      Edit
                     </button>
                   </div>
                 </article>
@@ -729,13 +792,13 @@ export default function Plan() {
       {builderPanel === "saved" && (
         <section style={card}>
           <div style={cardHeader}>
-            <h2 style={cardTitle}>Saved splits</h2>
+            <h2 style={cardTitle}>My saved weeks</h2>
             <button type="button" onClick={saveCurrentSplitSnapshot} style={smallBtn}>
               Save current
             </button>
           </div>
           {savedSplits.length === 0 ? (
-            <div style={empty}>No saved splits yet.</div>
+            <div style={empty}>Nothing saved yet. Save current keeps a copy of this week.</div>
           ) : (
             <div style={rowList}>
               {savedSplits.map((split, index) => (
@@ -972,7 +1035,11 @@ export default function Plan() {
           >
             <div style={modalHeader}>
               <h2 id="exercise-editor-title" style={modalTitle}>
-                {editingId ? "Edit day exercise" : editingCustomId ? "Edit custom exercise" : "Create exercise"}
+                {editingId
+                  ? `Edit ${exercise || "exercise"}`
+                  : editingCustomId
+                    ? "Edit saved exercise"
+                    : `Add a lift to ${selectedDay}`}
               </h2>
               <button type="button" className="ghost" onClick={clearForm} style={closeBtn} aria-label="Close">
                 ✕
@@ -981,7 +1048,19 @@ export default function Plan() {
             <div style={modalBody}>
               {renderExerciseEditor({
                 exercise,
-                setExercise,
+                setExercise: changeExerciseName,
+                suggestions,
+                applySuggestion,
+                alsoSaveCustom,
+                setAlsoSaveCustom,
+                onRemove: editingId
+                  ? () => {
+                      const id = editingId;
+                      clearForm();
+                      confirmDeleteExercise(id);
+                    }
+                  : null,
+                selectedDay,
                 sets,
                 setSets,
                 reps,
@@ -991,7 +1070,10 @@ export default function Plan() {
                 duration,
                 setDuration,
                 muscleGroup,
-                setMuscleGroup,
+                setMuscleGroup: (value) => {
+                  setMuscleGroup(value);
+                  setMuscleTouched(true);
+                },
                 loadType,
                 setLoadType,
                 stretches,
@@ -1203,8 +1285,10 @@ function formatWarmupMovement(movement) {
   return `${sets} × ${reps}`;
 }
 
+// "free" is any free weight that isn't a barbell or dumbbell (a kettlebell, a plate).
 function formatLoadType(type) {
-  return String(type || "free").replace(/\b\w/g, (letter) => letter.toUpperCase());
+  if (!type || type === "free") return "Free weight";
+  return String(type).replace(/\b\w/g, (letter) => letter.toUpperCase());
 }
 
 function formatExerciseTarget(lift) {
@@ -1232,6 +1316,12 @@ function filterExerciseLibrary(lifts, search, group) {
 function renderExerciseEditor({
   exercise,
   setExercise,
+  suggestions,
+  applySuggestion,
+  alsoSaveCustom,
+  setAlsoSaveCustom,
+  onRemove,
+  selectedDay,
   sets,
   setSets,
   reps,
@@ -1256,8 +1346,23 @@ function renderExerciseEditor({
     <>
       <label style={field}>
         <span style={fieldLabel}>Exercise</span>
-        <input placeholder="e.g. Bench Press" value={exercise} onChange={(event) => setExercise(event.target.value)} />
+        <input
+          placeholder="Start typing, e.g. Bench Press"
+          value={exercise}
+          onChange={(event) => setExercise(event.target.value)}
+          data-autofocus
+        />
       </label>
+      {suggestions.length > 0 && (
+        <div style={suggestionList} role="group" aria-label="Suggestions">
+          {suggestions.map((lift) => (
+            <button key={lift.exercise} type="button" onClick={() => applySuggestion(lift)} style={suggestionChip}>
+              <MuscleDot color={getLiftMuscleGroup(lift).color} size={7} />
+              {lift.exercise}
+            </button>
+          ))}
+        </div>
+      )}
 
       <label style={field}>
         <span style={fieldLabel}>Target</span>
@@ -1312,9 +1417,9 @@ function renderExerciseEditor({
         </label>
 
         <label style={field}>
-          <span style={fieldLabel}>Load type</span>
+          <span style={fieldLabel}>Equipment</span>
           <select value={loadType} onChange={(event) => setLoadType(event.target.value)}>
-            <option value="">Auto ({formatLoadType(getLoadProfile({ exercise }).type)})</option>
+            <option value="">{formatLoadType(getLoadProfile({ exercise }).type)} (auto)</option>
             {LOAD_TYPES.map((type) => (
               <option key={type} value={type}>
                 {formatLoadType(type)}
@@ -1334,29 +1439,83 @@ function renderExerciseEditor({
         />
       </label>
 
+      {!editingId && !editingCustomId && (
+        <label style={checkRow}>
+          <input
+            type="checkbox"
+            checked={alsoSaveCustom}
+            onChange={(event) => setAlsoSaveCustom(event.target.checked)}
+            style={checkInput}
+          />
+          Also save to my exercises
+        </label>
+      )}
+
       <div style={{ display: "grid", gap: 8, marginTop: 4 }}>
-        <button
-          type="button"
-          className="primary"
-          onClick={handleSaveExercise}
-          disabled={!exercise || !sets || !(targetType === "time" ? duration : reps)}
-          style={fullButton}
-        >
-          {editingId ? "Save exercise" : "Add to day"}
-        </button>
-        {!editingId && (
-          <button type="button" onClick={saveCustomExercise} style={fullButton}>
-            {editingCustomId ? "Save custom exercise" : "Save to custom exercises"}
+        {editingCustomId ? (
+          <button type="button" className="primary" onClick={saveCustomExercise} style={fullButton}>
+            Save exercise
+          </button>
+        ) : (
+          <button
+            type="button"
+            className="primary"
+            onClick={handleSaveExercise}
+            disabled={missingFields(exercise, sets, targetType === "time" ? duration : reps, targetType).length > 0}
+            style={fullButton}
+          >
+            {editingId ? "Save changes" : `Add to ${selectedDay}`}
           </button>
         )}
-        {(editingId || editingCustomId) && (
-          <button type="button" className="ghost" onClick={clearForm} style={fullButton}>
-            Cancel edit
+        {!editingCustomId &&
+          missingFields(exercise, sets, targetType === "time" ? duration : reps, targetType).length > 0 && (
+            <span style={missingHint}>
+              Add {listMissing(missingFields(exercise, sets, targetType === "time" ? duration : reps, targetType))} to
+              continue.
+            </span>
+          )}
+        {onRemove && (
+          <button type="button" className="danger" onClick={onRemove} style={fullButton}>
+            Remove from {selectedDay}
           </button>
         )}
       </div>
     </>
   );
+}
+
+function missingFields(exercise, sets, target, targetType) {
+  return [
+    !String(exercise || "").trim() && "a name",
+    !String(sets || "").trim() && "sets",
+    !String(target || "").trim() && (targetType === "time" ? "a time" : "reps"),
+  ].filter(Boolean);
+}
+
+function listMissing(items) {
+  if (items.length <= 1) return items.join("");
+  return `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
+}
+
+// Up to 5 exercises whose names contain what's typed: the user's saved ones, then lifts already
+// in the program, then the library. Nothing once the name matches one exactly.
+function buildSuggestions(query, customExercises, plan) {
+  const text = String(query || "")
+    .trim()
+    .toLowerCase();
+  if (text.length < 2) return [];
+  const programLifts = DAYS.flatMap((day) => (Array.isArray(plan?.[day]) ? plan[day] : []));
+  const seen = new Set();
+  const matches = [];
+  for (const lift of [...(customExercises || []), ...programLifts, ...DEFAULT_EXERCISES]) {
+    const name = String(lift?.exercise || "");
+    const key = normalizeExerciseName(name);
+    if (!name || seen.has(key)) continue;
+    seen.add(key);
+    if (name.toLowerCase() === text) return [];
+    if (name.toLowerCase().includes(text)) matches.push(lift);
+  }
+  return matches.slice(0, 5);
 }
 
 function PreviewDay({ dayName, config, onUseDay, useLabel = "Use this day" }) {
@@ -1493,6 +1652,57 @@ const fieldLabel = {
 
 const fieldRow = {
   gap: 10,
+};
+
+const moveBtn = {
+  width: 30,
+  minHeight: 34,
+  padding: 0,
+  fontSize: 15,
+  color: colors.muted,
+};
+
+const noteLabel = {
+  color: colors.text,
+  fontWeight: 600,
+};
+
+const suggestionList = {
+  display: "flex",
+  flexWrap: "wrap",
+  gap: 6,
+  marginTop: -6,
+};
+
+const suggestionChip = {
+  display: "inline-flex",
+  alignItems: "center",
+  gap: 6,
+  padding: "6px 10px",
+  borderRadius: radii.pill,
+  fontSize: 13,
+  fontWeight: 550,
+};
+
+const checkRow = {
+  display: "flex",
+  alignItems: "center",
+  gap: 8,
+  color: colors.textSoft,
+  fontSize: 14,
+};
+
+const checkInput = {
+  width: 18,
+  height: 18,
+  margin: 0,
+  accentColor: colors.brand,
+};
+
+const missingHint = {
+  ...type.meta,
+  textAlign: "center",
+  fontSize: 12.5,
 };
 
 const smallBtn = {

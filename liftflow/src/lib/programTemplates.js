@@ -571,6 +571,19 @@ export const DEFAULT_EXERCISES = [
   lift("Plank", "core", "3", "30-60"),
 ];
 
+// Template lifts carry warm-up cues as their note ("Band pull-aparts, shoulder circles"). Notes are
+// saved the same way whoever wrote them, so a note is a template cue when it matches one exactly.
+const TEMPLATE_CUES = new Set(
+  [...PROGRAM_TEMPLATES.flatMap((template) => Object.values(template.days)), ...DAY_TEMPLATES.map((t) => t.config)]
+    .flatMap((config) => config.lifts || [])
+    .map((item) => item.note)
+    .filter(Boolean),
+);
+
+export function isTemplateCue(note) {
+  return TEMPLATE_CUES.has(String(note || "").trim());
+}
+
 export function buildPlanFromTemplate(templateId) {
   const template = PROGRAM_TEMPLATES.find((item) => item.id === templateId);
   if (!template) return {};

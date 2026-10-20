@@ -1,12 +1,12 @@
 import { useEffect, useState } from "react";
+import { useRouter } from "next/router";
 import ConfirmDialog from "../components/ConfirmDialog";
+import { getWorkoutRecap } from "../components/WorkoutRecap";
 import { addNote, deleteNote, getNoteLevel, getNotes, NOTE_LEVELS, updateNote } from "../lib/notes";
 import { getPlan } from "../lib/plan";
 import { colors, radii, tint, type } from "../lib/theme";
-import { displayNumber, formatVolume, formatWeight, unitLabel, useUnits } from "../lib/units";
 
 const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
-const RECAP_KEY = "liftflow_last_workout_recap";
 
 export default function Notes() {
   const [notes, setNotes] = useState([]);
@@ -17,17 +17,29 @@ export default function Notes() {
   const [text, setText] = useState("");
   const [editingId, setEditingId] = useState(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState(null);
-  const [recap, setRecap] = useState(null);
-  const units = useUnits();
+  const router = useRouter();
 
   useEffect(() => {
+    if (!router.isReady) return undefined;
     const timer = window.setTimeout(() => {
-      setNotes(getNotes());
-      setOptions(buildSessionOptions(getPlan()));
-      setRecap(getWorkoutRecap());
+      const saved = getNotes();
+      const sessionOptions = buildSessionOptions(getPlan());
+      setNotes(saved);
+      setOptions(sessionOptions);
+      // "Add details" on Home's recap opens the note its rating just saved.
+      const editing = saved.find((note) => note.id === router.query.edit);
+      if (editing) {
+        startEdit(editing, sessionOptions);
+        return;
+      }
+      // A new note is most likely about the workout just finished.
+      const recap = getWorkoutRecap();
+      if (recap?.focus && sessionOptions.some((option) => option.value === recap.focus)) setLift(recap.focus);
     }, 0);
     return () => window.clearTimeout(timer);
-  }, []);
+    // startEdit only sets form state.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [router.isReady, router.query.edit]);
 
   function saveNote() {
     const subject = lift === "custom" ? customLift.trim() : lift.trim();
@@ -51,10 +63,10 @@ export default function Notes() {
     setLevel("solid");
   }
 
-  function startEdit(note) {
+  function startEdit(note, sessionOptions = options) {
     const subject = note.lift || "";
     // Subjects that aren't in the split dropdown (custom ones, or a renamed day) go in the custom field.
-    const inOptions = !subject || options.some((option) => option.value === subject);
+    const inOptions = !subject || sessionOptions.some((option) => option.value === subject);
     setEditingId(note.id);
     setLift(inOptions ? subject : "custom");
     setCustomLift(inOptions ? "" : subject);
@@ -63,71 +75,11 @@ export default function Notes() {
     setLevel(getNoteLevel(note.level).id);
   }
 
-  const recapPrs = getRecapPrs(recap);
-  const repPrs = getRecapRepPrs(recap, recapPrs);
-  const prCount = recapPrs.length + repPrs.length;
-
   return (
     <div style={wrap}>
       <header style={pageHeader}>
         <h1 style={type.pageTitle}>Notes</h1>
       </header>
-
-      {recap && (
-        <section style={card} aria-label="Workout recap">
-          <div style={recapTop}>
-            <div style={{ minWidth: 0 }}>
-              <p style={type.eyebrow}>Workout recap</p>
-              <h2 style={recapTitle}>{recap.focus}</h2>
-            </div>
-            <button type="button" className="ghost" onClick={() => dismissRecap(setRecap)} style={smallButton}>
-              Dismiss
-            </button>
-          </div>
-          <div style={recapStats}>
-            <RecapStat label="Lifts" value={recap.lifts || 0} color={colors.brand} icon={ICONS.dumbbell} />
-            <RecapStat label="Sets" value={recap.sets || 0} color={colors.violet} icon={ICONS.layers} />
-            <RecapStat
-              label="Volume"
-              color={colors.success}
-              icon={ICONS.bars}
-              value={formatVolume(Number(recap.volume || 0), units, { unit: false })}
-              unit={unitLabel(units)}
-            />
-            <RecapStat label="PRs" value={prCount} highlight={prCount > 0} color={colors.accent} icon={ICONS.trophy} />
-          </div>
-          {prCount > 0 && (
-            <ul style={prList} aria-label="New PRs">
-              {recapPrs.map((pr) => (
-                <li key={pr.exercise} style={prRow}>
-                  <span style={prExercise}>{pr.exercise}</span>
-                  <span style={prSet}>
-                    <span style={prWeight}>{formatWeight(pr.weight, units)}</span> × {pr.reps}
-                  </span>
-                </li>
-              ))}
-              {repPrs.map((pr) => (
-                <li key={`rep-${pr.exercise}`} style={prRow}>
-                  <span style={prExercise}>
-                    {pr.exercise}
-                    <span style={repPrNote}>
-                      Rep PR · est. 1RM {displayNumber(pr.e1rm, units, 0)} {unitLabel(units)}
-                    </span>
-                  </span>
-                  <span style={prSet}>
-                    <span style={prWeight}>{formatWeight(pr.weight, units)}</span> × {pr.reps}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )}
-          {recap.addedLifts > 0 && (
-            <p style={recapCopy}>
-              {recap.addedLifts} added lift{recap.addedLifts === 1 ? "" : "s"} included in history.
-            </p>
-          )}
-        </section>
-      )}
 
       <section style={formCard}>
         <h2 style={type.sectionTitle}>{editingId ? "Edit note" : "How did it go?"}</h2>
@@ -211,7 +163,7 @@ export default function Notes() {
                 <article key={note.id} style={{ ...noteRow, ...(index === 0 ? { borderTop: 0 } : {}) }}>
                   <div style={noteTop}>
                     <div style={{ minWidth: 0 }}>
-                      <h3 style={noteTitle}>{note.lift || noteLevel.label}</h3>
+                      {note.lift && <h3 style={noteTitle}>{note.lift}</h3>}
                       <div style={noteMeta}>
                         <span style={{ ...badge, color: noteLevel.color, background: tint(noteLevel.color, 0.12) }}>
                           <span aria-hidden="true">{noteLevel.emoji}</span>
@@ -282,92 +234,6 @@ function formatDate(date) {
   }).format(parsed);
 }
 
-// One row per exercise (older recaps could list a lift twice), keeping the heaviest set.
-function getRecapPrs(recap) {
-  const best = new Map();
-  (Array.isArray(recap?.prs) ? recap.prs : []).forEach((pr) => {
-    const exercise = String(pr?.exercise || "").trim();
-    if (!exercise) return;
-    const weight = Number(pr.weight) || 0;
-    const reps = Number(pr.reps) || 0;
-    const current = best.get(exercise);
-    if (!current || weight > current.weight || (weight === current.weight && reps > current.reps)) {
-      best.set(exercise, { exercise, weight, reps });
-    }
-  });
-  return [...best.values()];
-}
-
-// Rep PRs (best estimated 1RM) for lifts that didn't also set a weight PR.
-function getRecapRepPrs(recap, weightPrs) {
-  const skip = new Set(weightPrs.map((pr) => pr.exercise));
-  return (Array.isArray(recap?.repPrs) ? recap.repPrs : []).filter(
-    (pr) => pr?.exercise && !skip.has(pr.exercise) && Number(pr.weight) > 0 && Number(pr.reps) > 0,
-  );
-}
-
-function getWorkoutRecap() {
-  if (typeof window === "undefined") return null;
-  try {
-    const parsed = JSON.parse(localStorage.getItem(RECAP_KEY) || "null");
-    return parsed && typeof parsed === "object" ? parsed : null;
-  } catch {
-    return null;
-  }
-}
-
-function dismissRecap(setRecap) {
-  localStorage.removeItem(RECAP_KEY);
-  setRecap(null);
-}
-
-const ICONS = {
-  dumbbell: <path d="M6.5 6.5v11M17.5 6.5v11M3 9.5v5M21 9.5v5M6.5 12h11" />,
-  layers: (
-    <>
-      <path d="m12 2 10 5-10 5L2 7Z" />
-      <path d="m2 17 10 5 10-5M2 12l10 5 10-5" />
-    </>
-  ),
-  bars: <path d="M3 3v18h18M8 17v-5M13 17V8M18 17v-9" />,
-  trophy: (
-    <>
-      <path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6M18 9h1.5a2.5 2.5 0 0 0 0-5H18M4 22h16" />
-      <path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22" />
-      <path d="M18 2H6v7a6 6 0 0 0 12 0V2Z" />
-    </>
-  ),
-};
-
-function RecapStat({ label, value, unit, highlight, color, icon }) {
-  return (
-    <div style={recapStat}>
-      <span style={statLabel}>
-        <span style={{ ...iconChip, color, background: tint(color, 0.14) }}>
-          <svg
-            width="16"
-            height="16"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            aria-hidden="true"
-          >
-            {icon}
-          </svg>
-        </span>
-        <span style={type.meta}>{label}</span>
-      </span>
-      <strong style={{ ...recapValue, ...(highlight ? { color: colors.accent } : {}) }}>
-        {value}
-        {unit && <span style={recapUnit}> {unit}</span>}
-      </strong>
-    </div>
-  );
-}
-
 const wrap = {
   display: "grid",
   gridTemplateColumns: "minmax(0, 1fr)",
@@ -393,121 +259,10 @@ const formCard = {
   gap: 14,
 };
 
-const recapTop = {
-  display: "flex",
-  justifyContent: "space-between",
-  alignItems: "flex-start",
-  gap: 12,
-  marginBottom: 14,
-};
-
-const recapTitle = {
-  ...type.sectionTitle,
-  marginTop: 4,
-  overflowWrap: "anywhere",
-};
-
 const smallButton = {
   padding: "7px 10px",
   minHeight: 34,
   fontSize: 13,
-};
-
-const recapStats = {
-  display: "grid",
-  gridTemplateColumns: "repeat(auto-fit, minmax(120px, 1fr))",
-  gap: 8,
-};
-
-const recapStat = {
-  display: "grid",
-  gap: 2,
-  padding: "10px 12px",
-  borderRadius: radii.lg,
-  background: colors.surfaceSoft,
-  border: `1px solid ${colors.borderSoft}`,
-  minWidth: 0,
-};
-
-const statLabel = {
-  display: "flex",
-  alignItems: "center",
-  gap: 8,
-  minWidth: 0,
-  marginBottom: 6,
-};
-
-const iconChip = {
-  width: 28,
-  height: 28,
-  borderRadius: radii.md,
-  display: "grid",
-  placeItems: "center",
-  flex: "0 0 auto",
-};
-
-const recapValue = {
-  ...type.number,
-  color: colors.text,
-  fontSize: 20,
-  fontWeight: 650,
-  lineHeight: 1.2,
-  whiteSpace: "nowrap",
-  overflow: "hidden",
-  textOverflow: "ellipsis",
-};
-
-const recapUnit = {
-  color: colors.muted,
-  fontSize: 12,
-  fontWeight: 500,
-};
-
-const prList = {
-  listStyle: "none",
-  margin: "12px 0 0",
-  padding: "4px 12px",
-  borderRadius: radii.lg,
-  border: `1px solid ${tint(colors.accent, 0.25)}`,
-  background: tint(colors.accent, 0.06),
-};
-
-const prRow = {
-  display: "flex",
-  justifyContent: "space-between",
-  alignItems: "baseline",
-  gap: 12,
-  padding: "6px 0",
-};
-
-const prExercise = {
-  ...type.body,
-  color: colors.text,
-  minWidth: 0,
-  overflowWrap: "anywhere",
-};
-
-const repPrNote = {
-  display: "block",
-  color: colors.muted,
-  fontSize: 12,
-};
-
-const prSet = {
-  ...type.body,
-  ...type.number,
-  flex: "0 0 auto",
-  whiteSpace: "nowrap",
-};
-
-const prWeight = {
-  color: colors.accent,
-  fontWeight: 600,
-};
-
-const recapCopy = {
-  ...type.meta,
-  margin: "12px 0 0",
 };
 
 const levelGrid = {
