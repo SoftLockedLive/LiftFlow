@@ -1,0 +1,284 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-11-24T00:00:00Z",
+  "title": "Design System: LiftFlow",
+  "extensions": {
+    "colorMeta": {
+      "brand": {
+        "role": "primary",
+        "displayName": "Logo Sky Blue",
+        "canonical": "oklch(74.2% 0.137 235.0)",
+        "tonalRamp": [
+          "#000d1f",
+          "#002844",
+          "#00466d",
+          "#006698",
+          "#0088be",
+          "#53a9d7",
+          "#8ecdf3",
+          "#caf6ff"
+        ]
+      },
+      "accent": {
+        "role": "secondary",
+        "displayName": "PR Yellow",
+        "canonical": "oklch(84.2% 0.168 90.4)",
+        "tonalRamp": [
+          "#160800",
+          "#361f00",
+          "#593a00",
+          "#7e5600",
+          "#a17600",
+          "#be9a27",
+          "#ddc274",
+          "#ffedb9"
+        ]
+      },
+      "success": {
+        "role": "secondary",
+        "displayName": "Recovery Green",
+        "canonical": "oklch(76.2% 0.154 159.4)",
+        "tonalRamp": [
+          "#001203",
+          "#003013",
+          "#005129",
+          "#007440",
+          "#00965d",
+          "#50b583",
+          "#8dd7af",
+          "#cafddf"
+        ]
+      },
+      "violet": {
+        "role": "tertiary",
+        "displayName": "Logo Violet",
+        "canonical": "oklch(70.9% 0.159 293.5)",
+        "tonalRamp": [
+          "#0e0324",
+          "#28174b",
+          "#442f77",
+          "#6349a5",
+          "#8368cd",
+          "#a28fe4",
+          "#c7b8fd",
+          "#f0e7ff"
+        ]
+      },
+      "danger": {
+        "role": "neutral",
+        "displayName": "Danger Red",
+        "canonical": "oklch(69.6% 0.164 22.3)",
+        "tonalRamp": [
+          "#210001",
+          "#48060d",
+          "#721b20",
+          "#a03035",
+          "#c95051",
+          "#e37c79",
+          "#feaaa7",
+          "#ffddda"
+        ]
+      },
+      "bg": {
+        "role": "neutral",
+        "displayName": "Graphite Background",
+        "canonical": "oklch(14.9% 0.005 264.5)",
+        "tonalRamp": [
+          "#0b0b0c",
+          "#232425",
+          "#3f4042",
+          "#5c5e60",
+          "#7c7d80",
+          "#9d9ea1",
+          "#c3c4c6",
+          "#eeeef0"
+        ]
+      },
+      "surface": {
+        "role": "neutral",
+        "displayName": "Card Surface",
+        "canonical": "oklch(19.5% 0.007 258.4)",
+        "tonalRamp": [
+          "#0a0b0c",
+          "#232426",
+          "#3e4042",
+          "#5b5e61",
+          "#7b7d81",
+          "#9c9ea2",
+          "#c2c4c7",
+          "#edeef0"
+        ]
+      },
+      "text": {
+        "role": "neutral",
+        "displayName": "Text",
+        "canonical": "oklch(96.6% 0.005 258.3)",
+        "tonalRamp": [
+          "#0b0b0c",
+          "#232425",
+          "#3f4041",
+          "#5c5e60",
+          "#7c7d80",
+          "#9d9ea1",
+          "#c3c4c6",
+          "#eeeef0"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "headline": {
+        "displayName": "Page title",
+        "purpose": "One per page."
+      },
+      "title": {
+        "displayName": "Section title",
+        "purpose": "Card and section headings."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Running text in Text Soft."
+      },
+      "meta": {
+        "displayName": "Meta",
+        "purpose": "Secondary details in Muted."
+      },
+      "label": {
+        "displayName": "Eyebrow",
+        "purpose": "Uppercase tracked section labels."
+      }
+    },
+    "shadows": [
+      {
+        "name": "overlay",
+        "value": "0 24px 60px rgba(0,0,0,0.5)",
+        "purpose": "Dialogs and menus only; cards are flat."
+      },
+      {
+        "name": "ambient",
+        "value": "radial-gradient(1200px 520px at 15% -95px, rgba(61,184,245,0.10), transparent 60%), radial-gradient(900px 480px at 100% 0%, rgba(167,139,250,0.07), transparent 60%)",
+        "purpose": "Page background light from the logo's colours (a background, not a shadow)."
+      }
+    ],
+    "motion": [
+      {
+        "name": "ease-ui",
+        "value": "ease 120ms",
+        "purpose": "Button and input state changes; press scale 0.98 at 80ms."
+      },
+      {
+        "name": "flow-slide",
+        "value": "ease-out 220ms",
+        "purpose": "Home's Today list stepping between days (14px slide)."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "xs",
+        "value": "360px"
+      },
+      {
+        "name": "sm",
+        "value": "560px"
+      },
+      {
+        "name": "phone",
+        "value": "760px"
+      },
+      {
+        "name": "wide",
+        "value": "900px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The main action.",
+      "html": "<button class=\"ds-btn ds-btn-primary\">Start workout</button>",
+      "css": ".ds-btn{font:600 14px/1.2 Geist,ui-sans-serif,system-ui,sans-serif;border:1px solid #262a30;border-radius:10px;padding:9px 14px;background:#1a1d21;color:#f2f4f7;cursor:pointer;transition:background-color 120ms ease,border-color 120ms ease,color 120ms ease,transform 80ms ease}.ds-btn:hover{border-color:#353a42}.ds-btn:active{transform:scale(.98)}.ds-btn:focus-visible{outline:2px solid #3db8f5;outline-offset:2px}.ds-btn-primary{background:#3db8f5;border-color:#3db8f5;color:#06121a}.ds-btn-primary:hover{background:#5ec6f7;border-color:#5ec6f7}"
+    },
+    {
+      "name": "Default Button",
+      "kind": "button",
+      "refersTo": "button",
+      "description": "Secondary actions on a raised fill.",
+      "html": "<button class=\"ds-btn2\">Edit plan</button>",
+      "css": ".ds-btn2{font:600 14px/1.2 Geist,ui-sans-serif,system-ui,sans-serif;border:1px solid #262a30;border-radius:10px;padding:9px 14px;background:#1a1d21;color:#f2f4f7;cursor:pointer;transition:border-color 120ms ease,transform 80ms ease}.ds-btn2:hover{border-color:#353a42}.ds-btn2:active{transform:scale(.98)}.ds-btn2:focus-visible{outline:2px solid #3db8f5;outline-offset:2px}"
+    },
+    {
+      "name": "Ghost Button",
+      "kind": "button",
+      "refersTo": "button-ghost",
+      "description": "Quiet actions.",
+      "html": "<button class=\"ds-btn-ghost\">Skip</button>",
+      "css": ".ds-btn-ghost{font:600 14px/1.2 Geist,ui-sans-serif,system-ui,sans-serif;border:1px solid transparent;border-radius:10px;padding:9px 14px;background:transparent;color:#8b929c;cursor:pointer;transition:background-color 120ms ease,color 120ms ease}.ds-btn-ghost:hover{color:#f2f4f7;background:#1a1d21}.ds-btn-ghost:focus-visible{outline:2px solid #3db8f5;outline-offset:2px}"
+    },
+    {
+      "name": "Input",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Soft fill, brand ring on focus.",
+      "html": "<input class=\"ds-input\" placeholder=\"Weight\" />",
+      "css": ".ds-input{width:100%;font:500 15px/1.4 Geist,ui-sans-serif,system-ui,sans-serif;padding:10px 12px;border-radius:10px;border:1px solid #262a30;background:#0f1113;color:#f2f4f7;transition:border-color 120ms ease,box-shadow 120ms ease}.ds-input::placeholder{color:#5d636c;font-weight:400}.ds-input:focus{outline:none;border-color:#3db8f5;box-shadow:0 0 0 3px color-mix(in srgb,#3db8f5 18%,transparent)}"
+    },
+    {
+      "name": "Selected Chip",
+      "kind": "chip",
+      "refersTo": "chip",
+      "description": "Chosen option, tinted with the brand.",
+      "html": "<button class=\"ds-chip\">8-12</button> <button class=\"ds-chip ds-on\">6-10</button>",
+      "css": ".ds-chip{font:600 13px/1 Geist,ui-sans-serif,system-ui,sans-serif;border:1px solid #262a30;border-radius:999px;padding:8px 12px;background:#1a1d21;color:#c9ced6;cursor:pointer}.ds-chip:hover{border-color:#353a42}.ds-chip.ds-on{background:color-mix(in srgb,#3db8f5 14%,transparent);color:#3db8f5;border-color:color-mix(in srgb,#3db8f5 40%,transparent)}.ds-chip:focus-visible{outline:2px solid #3db8f5;outline-offset:2px}"
+    },
+    {
+      "name": "Card",
+      "kind": "card",
+      "refersTo": "card",
+      "description": "Flat surface, hairline border.",
+      "html": "<div class=\"ds-card\"><div class=\"ds-eyebrow\">This week</div><div class=\"ds-title\">Upper A</div><div class=\"ds-dot\"></div></div>",
+      "css": ".ds-card{border:1px solid #262a30;border-radius:18px;background:#131518;color:#f2f4f7;padding:16px}.ds-eyebrow{font:600 11px/1.3 Geist,ui-sans-serif,system-ui,sans-serif;letter-spacing:.08em;text-transform:uppercase;color:#8b929c}.ds-title{font:650 17px/1.25 Geist,ui-sans-serif,system-ui,sans-serif;letter-spacing:-.01em;margin-top:4px}.ds-dot{width:8px;height:8px;border-radius:50%;background:#fb7185;margin-top:10px}"
+    },
+    {
+      "name": "Tab Bar",
+      "kind": "nav",
+      "refersTo": "nav",
+      "description": "Phone bottom tabs, blurred.",
+      "html": "<nav class=\"ds-tabbar\"><a class=\"ds-tab ds-cur\">Home</a><a class=\"ds-tab\">Workout</a><a class=\"ds-tab\">Program</a><a class=\"ds-tab\">Progress</a><a class=\"ds-tab\">More</a></nav>",
+      "css": ".ds-tabbar{display:grid;grid-template-columns:repeat(5,1fr);height:64px;background:rgba(10,11,13,0.92);backdrop-filter:blur(16px);border-top:1px solid #1d2025}.ds-tab{display:grid;place-items:center;font:600 11px/1 Geist,ui-sans-serif,system-ui,sans-serif;color:#8b929c;cursor:pointer}.ds-tab:hover{color:#f2f4f7}.ds-tab.ds-cur{color:#3db8f5}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Training Log, Lit From the Logo",
+    "overview": "A calm, dark, utilitarian tracker: near-black graphite surfaces, hairline borders, one sky-blue brand colour for action, and a soft ambient light from the logo's colours (blue at the top left, violet at the top right) sitting at the top of every page. Colour carries meaning: blue is the brand and action, yellow is a PR, green is recovery, and each muscle group has its own hue wherever a lift appears.\n\nThe ambient glow is deliberate (taken from the logo, pinned in px so it sits the same on every page) and very low (10% / 7%); it is atmosphere, not a neon effect.",
+    "keyCharacteristics": [
+      "Dark default with a matching light theme (same roles, darkened where colour carries text).",
+      "Flat cards on graphite with hairline borders; depth from tone, not shadow.",
+      "Sky-blue brand for action; PR yellow; recovery green; one hue per muscle group.",
+      "Geist throughout."
+    ],
+    "rules": [
+      {
+        "name": "The Colour Means Muscle Rule",
+        "body": "A muscle hue appears wherever that lift appears (dots, tags, bars, the Big 3), so colour always means \"what you trained\". Muscle hues stay clear of brand blue and PR yellow.",
+        "section": "colors"
+      },
+      {
+        "name": "The Flat Card Rule",
+        "body": "Cards are separated by tone and hairlines, not shadow.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "**Do** take colours from `lib/theme.js` (`colors`, `muscleColors`, `tint()`); never hard-code a hex in a page.",
+      "**Do** use the muscle hue wherever a lift appears.",
+      "**Do** keep cards flat with hairline borders.",
+      "**Do** keep inputs at 16px on phones."
+    ],
+    "donts": [
+      "**Don't** use brand blue or PR yellow for a muscle group.",
+      "**Don't** push the ambient glow brighter than 10% / 7%, or set its position in % (it slides off long pages).",
+      "**Don't** use tabular numerals in running text."
+    ]
+  }
+}
